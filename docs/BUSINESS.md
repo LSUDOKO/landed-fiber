@@ -1,73 +1,45 @@
-# Business case
+# Business case and validation status
 
-## Problem, measured
+## Audience and problem
 
-- Global average cost of sending $200 home: **6.36%** (World Bank Remittance Prices Worldwide) — mostly hidden in the FX margin, so senders cannot see what their family loses.
-- India is the world’s largest remittance recipient (about $125B+ a year recently, World Bank/KNOMAD), yet the sender still cannot answer one question before sending: *“exactly how much will they get?”*
+Initial users are Gulf/Singapore-based Indian or Indonesian workers who send money home, and family recipients comfortable with WhatsApp but unfamiliar with wallets. The proposed benefit is clearer fee/rate disclosure, reusable requests and understandable conditional-payment status.
 
-## Audience (initial, narrow)
-
-- **Sender:** Gulf/Singapore-based Indian and Indonesian workers sending monthly, comfortable on WhatsApp, often new to crypto. They hold AED/SGD/USD — Landed shows their cost in *their* currency.
-- **Receiver:** family at home on a low-end Android. They must need nothing: no wallet, no app, no gas — a WhatsApp link and a claim code, in Hindi/Bahasa.
+The earlier prototype cited World Bank Remittance Prices Worldwide's 6.36% global-average fee and India remittance estimates. These historical benchmarks are context, not current corridor-specific executable pricing. This implementation has not independently refreshed those market statistics.
 
 ## Product-market fit hypothesis
 
-The wedge is not “cheaper crypto”. It is **certainty**: exact landed amount, rate-locked 15 minutes, fee printed before paying, settled in seconds by hold invoice, proof receipt the family can re-open forever. Banks move money in days with an unknown final amount; Landed makes the final amount the headline.
+A sender may prefer transparent indicative recipient value and a private claim link over an opaque transfer. The current testnet product proves conditional Fiber mechanics, not guaranteed FX or bank delivery. A licensed payout provider, real stablecoin liquidity and usability testing are prerequisites for a real remittance service.
 
-## Model and unit economics (example, $200 send)
+## Economics: illustrative, not realized revenue
 
-| | Bank/agent (global avg) | Landed over Fiber |
-|---|---|---|
-| Total cost | ~$12.72 (6.36%) | $1.50 fee (0.75%) |
-| Receiver gets | amount after hidden margin | exact quoted amount, locked |
-| Time | days | seconds (pay → claim settle) |
+A quoted 0.75% fee on a $200-equivalent invoice allocates $1.50 before upward cent rounding. It is an accounting line, not a separately collected on-chain fee. Routing, channel liquidity, exchange/trading costs, hosting, data and licensed payout-provider charges are not proven to fit inside it. Unknown cash-out fees remain disclosed. Do not market the difference against a global-average fee as actual savings from this prototype.
 
-Revenue per send ≈ $1.50 at $200. Costs in production: channel liquidity/LSP operations, CoinGecko API tier, hosting, cash-out partner’s per-payout fee (negotiated; the customer-facing 0.75% must absorb it or the partner fee is a disclosed line). Testnet demo costs are zero-value by design.
+## Acquisition hypotheses
 
-## Go-to-market
+1. Request-from-home links may recruit senders through family networks.
+2. Shared family goals may bring sibling contributors into the same workflow.
+3. Small opt-in pilots with diaspora associations could test trust and wallet friction.
+4. Begin with one properly funded, legally supported corridor before considering additional currencies.
 
-1. **Request-from-home links are the viral loop**: the receiver creates the link (amount + reason), the sender pays it — every request recruits one new sender.
-2. **Diaspora community distribution**: hometown/Kerala/Gulf WhatsApp and Telegram groups, worker associations, remittance shops’ referral codes — where trust already lives.
-3. **Corridor-by-corridor**: AED→INR first (your sender currency, largest corridor), then SGD→IDR, then the already-built TRY/BRL corridors. New corridor = config (`lib/corridors.ts`), not new code.
+No customer acquisition campaign, partner agreement, paid conversion, retention measurement or user interview outcome is claimed.
 
-## Validation plan (targets, not yet findings)
+## Evidence levels
 
-- 3–5 sender conversations (Dubai/Singapore workers): would you trust a link over your bank app? what fee/day matters?
-- One unaided end-to-end send observed start-to-finish (sender + receiver, no help).
-- The biggest risks, stated plainly: receiver cash-out partnerships take calendar time; crypto-wallet friction for senders (mitigated by in-browser payer in live setup); incumbent apps’ distribution.
+- Updated internal fnn tests on 18 December 2026 observed hold settlement, external payment detection, live keysend, cancellation and paid-hold recovery after restart on CKB testnet. They are technical self-tests, not external user validation.
+- The automated suite exercises the real application on desktop/mobile with explicitly non-production market fixtures. It does not prove a stranger can complete the flow unaided.
+- The earlier author-issued family claim trial remains outcome-pending. No testimonial or success result is inferred.
+- Sender conversations remain a target, not findings. Record participant consent, device, completion time, hesitation points and verbatim feedback when real tests occur.
 
-## Roadmap
+## External test protocol
 
-1. Live mainnet corridor with RUSD settlement + licensed cash-out partner (INR bank/UPI sandbox today).
-2. Recurring monthly sends with one-tap approval; server-side alerts over WhatsApp.
-3. Multi-contributor pool settlement to one hold invoice (demo ledger today).
-4. Corridors: Philippines, Nigeria, Pakistan — same config pattern.
+Ask a consenting recipient to inspect and claim a small clearly labelled testnet/demo transfer without coaching. Record whether they understand the operator-controlled receiver, simulated/live distinction and unavailable bank payout. Ask senders about wallet access, rate uncertainty, expected refund timing, trust and recurring transfer needs. Avoid collecting bank credentials or private wallet keys.
 
-## Validation log
+## Roadmap and dependencies
 
-### Team self-test — live Fiber testnet, 2026-12-18 (internal, NOT external user evidence)
+1. Configure and verify durable hosted storage and private node connectivity.
+2. Fund a matching RUSD/xUDT channel and verify real token invoices and keysend.
+3. Secure a licensed payout-provider sandbox and disclose its fees and legal requirements.
+4. Run external unaided usability tests and sender interviews before claiming product-market fit.
+5. Evaluate opt-in recurring approvals and additional corridors only after the first corridor works legally and operationally.
 
-Run by the author against local fnn v0.10.1 nodes (see README *Live evidence*):
-
-- Quote AED→INR exact-amount → rate lock → hold invoice `5ca39a1d…` → payer `send_payment` → receiver `settle_invoice` → **settled**, paid in 1.0s (script: `scripts/fiber-smoke.mjs`, result `SMOKE OK`).
-- Hold-invoice lifecycle observed at RPC level: `Open → Received (TLC held) → Paid`; payer `get_payment` → `Success`, fee `0x0`, preimage revealed only after settle. One instant claim correctly returned fnn’s *“Invoice is still open”* and succeeded on retry seconds later.
-- Keysend tips: `0x717844c2…` and `0x95a2ee13…`, both `Success`, fee `0x0`.
-- Channel balances reconcile exactly (receiver local 35.44 CKB = 25.19 + 7.25 + 2 + 1).
-
-This proves the rails work. It does **not** prove a stranger can use it unaided — that is the next entry’s job.
-
-### External unaided test — issued 2026-12-18, outcome pending
-
-A small test claim link (₹500, demo mode on the hosted deployment — no real funds) was issued privately by the author to a family member, with only this instruction: *“Money was sent to you — claim it.”* No coaching during the attempt.
-
-Log verbatim when reported (do not edit quotes):
-
-- Tester: first name + role (e.g. “Mum, Lucknow, Android phone”):
-- Completed unaided? (Y/N, minutes taken, where they hesitated):
-- Verbatim feedback:
-- Would you use this instead of your bank app for monthly money? (verbatim):
-- Price reaction to the printed 0.75% fee (verbatim):
-
-### User conversations
-
-Target: 3–5 sender conversations (Dubai/Singapore workers). Status: **not yet conducted** — recorded here as a target, not a finding. First conversation slots are listed in the project tracker; entries will be added verbatim above as they happen.
+Persistent pools and alert inboxes are implemented now. Pool settlement is coordinated across distinct invoices, not protocol-atomic. Scheduled checks and webhook delivery require operator configuration; WhatsApp delivery is not integrated.
