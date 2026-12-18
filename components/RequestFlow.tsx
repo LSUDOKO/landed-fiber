@@ -13,7 +13,9 @@ export function RequestFlow() {
   const [reason, setReason] = useState("medicine");
 
   const corridor = CORRIDORS.find((c) => c.fiat === fiat)!;
-  const params = new URLSearchParams({ fiat, exact: amount || "0" });
+  const normalized = amount.replace(",", ".");
+  const valid = Number.isFinite(Number(normalized)) && Number(normalized) > 0 && Number(normalized) <= 1e9;
+  const params = new URLSearchParams({ fiat, exact: normalized || "0" });
   if (name.trim()) params.set("from", name.trim());
   if (reason.trim()) params.set("reason", reason.trim());
   const link = typeof window !== "undefined" ? `${window.location.origin}/send?${params.toString()}` : `/send?${params.toString()}`;
@@ -22,7 +24,7 @@ export function RequestFlow() {
 
   return (
     <div className="stack" style={{ ["--gap" as string]: "1.25rem" }}>
-      <Step n={1} id="rq-title" title="Ask for money, exactly" hint="Your family abroad opens this link and pays in Fiber. You get the exact amount — no rounding surprises.">
+      <Step n={1} id="rq-title" title="Ask for money, exactly" hint="Request an indicative local amount. The server calculates upward-rounded funding after its quoted fee; cash-out is not connected.">
         <div className="field-pair">
           <div>
             <label htmlFor="rq-amt">Amount you need ({fiat})</label>
@@ -51,8 +53,9 @@ export function RequestFlow() {
         </div>
       </Step>
 
-      <Step n={2} id="rq-share" title="Send it on WhatsApp" hint="One tap. They pay from the browser — no wallet to install, no account to create.">
-        <p className="small" style={{ wordBreak: "break-all" }}>
+      <Step n={2} id="rq-share" title="Send it on WhatsApp" hint="They request a server quote and pay a testnet Fiber invoice. The requested fiat value is indicative, not a bank payout.">
+        {!valid ? <p className="notice danger" role="alert">Enter a positive amount up to 1,000,000,000 before sharing.</p> : null}
+        {valid ? <><p className="small" style={{ wordBreak: "break-all" }}>
           <a href={link}>{link}</a>
         </p>
         <div className="row">
@@ -62,7 +65,7 @@ export function RequestFlow() {
         </div>
         <div className="qr">
           <QRCodeSVG value={link} size={160} />
-        </div>
+        </div></> : null}
       </Step>
     </div>
   );
