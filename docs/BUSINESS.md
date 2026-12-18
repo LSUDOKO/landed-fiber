@@ -42,3 +42,32 @@ Revenue per send ≈ $1.50 at $200. Costs in production: channel liquidity/LSP o
 2. Recurring monthly sends with one-tap approval; server-side alerts over WhatsApp.
 3. Multi-contributor pool settlement to one hold invoice (demo ledger today).
 4. Corridors: Philippines, Nigeria, Pakistan — same config pattern.
+
+## Validation log
+
+### Team self-test — live Fiber testnet, 2026-12-18 (internal, NOT external user evidence)
+
+Run by the author against local fnn v0.10.1 nodes (see README *Live evidence*):
+
+- Quote AED→INR exact-amount → rate lock → hold invoice `5ca39a1d…` → payer `send_payment` → receiver `settle_invoice` → **settled**, paid in 1.0s (script: `scripts/fiber-smoke.mjs`, result `SMOKE OK`).
+- Hold-invoice lifecycle observed at RPC level: `Open → Received (TLC held) → Paid`; payer `get_payment` → `Success`, fee `0x0`, preimage revealed only after settle. One instant claim correctly returned fnn’s *“Invoice is still open”* and succeeded on retry seconds later.
+- Keysend tips: `0x717844c2…` and `0x95a2ee13…`, both `Success`, fee `0x0`.
+- Channel balances reconcile exactly (receiver local 35.44 CKB = 25.19 + 7.25 + 2 + 1).
+
+This proves the rails work. It does **not** prove a stranger can use it unaided — that is the next entry’s job.
+
+### External unaided test — issued 2026-12-18, outcome pending
+
+A small test claim link (₹500, demo mode on the hosted deployment — no real funds) was issued privately by the author to a family member, with only this instruction: *“Money was sent to you — claim it.”* No coaching during the attempt.
+
+Log verbatim when reported (do not edit quotes):
+
+- Tester: first name + role (e.g. “Mum, Lucknow, Android phone”):
+- Completed unaided? (Y/N, minutes taken, where they hesitated):
+- Verbatim feedback:
+- Would you use this instead of your bank app for monthly money? (verbatim):
+- Price reaction to the printed 0.75% fee (verbatim):
+
+### User conversations
+
+Target: 3–5 sender conversations (Dubai/Singapore workers). Status: **not yet conducted** — recorded here as a target, not a finding. First conversation slots are listed in the project tracker; entries will be added verbatim above as they happen.

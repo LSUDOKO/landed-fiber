@@ -1,4 +1,5 @@
-import { createHash, randomBytes } from "node:crypto";
+import { randomBytes } from "node:crypto";
+import { ckbHash, toHex } from "./ckbHash";
 
 /**
  * Hold-invoice records for Landed transfers.
@@ -66,7 +67,8 @@ export function newInvoiceRecord(args: {
   expiryMins?: number;
 }): InvoiceRecord {
   const preimage = randomBytes(32).toString("hex");
-  const paymentHash = createHash("sha256").update(Buffer.from(preimage, "hex")).digest("hex");
+  // Fiber hold invoices key on the CKB hash (blake2b-256, person "ckb-default-hash"), not sha256.
+  const paymentHash = toHex(ckbHash(Buffer.from(preimage, "hex")));
   const now = Date.now();
   const rec: InvoiceRecord = {
     paymentHash,

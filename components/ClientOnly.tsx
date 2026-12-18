@@ -9,3 +9,4 @@ export const ReceiptClient = dynamic(() => import("./Receipt").then((m) => m.Rec
 export const AlertWatcherClient = dynamic(() => import("./AlertWatcher"), { ssr: false });
 export const RequestFlowClient = dynamic(() => import("./RequestFlow").then((m) => m.RequestFlow), { ssr: false, loading });
 export const PoolFlowClient = dynamic(() => import("./PoolFlow").then((m) => m.PoolFlow), { ssr: false, loading });
+export const KeysendTipClient = dynamic(() => import("./KeysendTip").then((m) => m.KeysendTip), { ssr: false, loading });

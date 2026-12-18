@@ -177,6 +177,22 @@ export function SendFlow() {
     }
   };
 
+  const cancelInvoice = async () => {
+    if (!invoice) return;
+    setBusy("Cancelling hold invoice…");
+    setError(null);
+    try {
+      const r = await postJson<{ invoice: InvoicePublic }>("/api/fiber/invoices/cancel", { paymentHash: invoice.paymentHash });
+      setInvoice({ ...invoice, status: r.invoice.status });
+      saveLink({ ...invoice, status: "refunded" }, "refunded");
+      setError("Invoice cancelled before payment — nothing was charged.");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not cancel.");
+    } finally {
+      setBusy(null);
+    }
+  };
+
   const claimLink = invoice ? `${window.location.origin}/c?code=${encodeURIComponent(invoice.claimCode)}` : "";
   const lockLeft = locked ? Math.max(0, Math.floor((locked.expiresAt - nowTick) / 1000)) : 0;
   const lockLabel = `${Math.floor(lockLeft / 60)}:${String(lockLeft % 60).padStart(2, "0")}`;
@@ -312,9 +328,14 @@ export function SendFlow() {
                   ]}
                 />
                 {invoice.status === "held" ? (
-                  <button type="button" className="btn wide" disabled={busy !== null} onClick={payInvoice}>
-                    {busy ?? `Pay ${formatFiat(locked.usdTotal, "USD", "en-US")} over Fiber`}
-                  </button>
+                  <>
+                    <button type="button" className="btn wide" disabled={busy !== null} onClick={payInvoice}>
+                      {busy ?? `Pay ${formatFiat(locked.usdTotal, "USD", "en-US")} over Fiber`}
+                    </button>
+                    <button type="button" className="btn secondary wide" disabled={busy !== null} onClick={cancelInvoice}>
+                      Cancel invoice (nothing charged yet)
+                    </button>
+                  </>
                 ) : (
                   <p className="notice ok small" role="status">
                     Paid over Fiber{paidSecs !== null ? ` in ${paidSecs}s` : ""}. Now send the claim link below — the money unlocks only when they claim.

@@ -22,3 +22,4 @@ film/vo/piper/
 film/vo/*.wav
 film/*.mp4
 film/story/
+.vercel

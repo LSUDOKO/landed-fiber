@@ -10,6 +10,7 @@ const LINKS = [
   { href: "/send", label: "Send" },
   { href: "/request", label: "Request" },
   { href: "/pool", label: "Family pool" },
+  { href: "/node", label: "Fiber node" },
   { href: "/history", label: "My links" },
 ];
 

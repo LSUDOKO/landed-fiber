@@ -13,6 +13,7 @@ const PAYER_RPC_URL = process.env.FIBER_PAYER_RPC_URL ?? RPC_URL;
 export const fiberLive = RPC_URL.length > 0;
 
 export type FiberInvoice = {
+  /** Payable invoice string (fnn returns it as `invoice_address`). */
   invoice: string;
   payment_hash?: string;
   amount?: string;
@@ -20,6 +21,9 @@ export type FiberInvoice = {
   expire_at?: number;
   status?: string;
 };
+
+/** fnn accepts payment hashes as 0x-prefixed hex; our store keeps them bare. */
+const with0x = (h: string) => (h.startsWith("0x") ? h : "0x" + h);
 
 class FiberRpc {
   #id = 0;
@@ -50,26 +54,37 @@ class FiberRpc {
       description: args.description.slice(0, 200),
       expiry: "0x" + BigInt(args.expirySecs ?? 3600).toString(16),
     };
-    if (args.paymentHash) p.payment_hash = args.paymentHash;
-    return this.call<FiberInvoice>("new_invoice", p);
+    if (args.paymentHash) p.payment_hash = with0x(args.paymentHash);
+    return this.call<FiberInvoice & { invoice_address?: string }>("new_invoice", p).then((r) => ({
+      ...r,
+      invoice: r.invoice_address ?? r.invoice,
+    }));
   }
   getInvoice(paymentHash: string) {
-    return this.call<Record<string, unknown>>("get_invoice", { payment_hash: paymentHash });
+    return this.call<Record<string, unknown>>("get_invoice", { payment_hash: with0x(paymentHash) });
   }
   settleInvoice(paymentHash: string, preimageHex: string) {
     return this.call<unknown>("settle_invoice", {
-      payment_hash: paymentHash,
+      payment_hash: with0x(paymentHash),
       payment_preimage: preimageHex,
     });
   }
   cancelInvoice(paymentHash: string) {
-    return this.call<unknown>("cancel_invoice", { payment_hash: paymentHash });
+    return this.call<unknown>("cancel_invoice", { payment_hash: with0x(paymentHash) });
   }
   sendPayment(invoice: string) {
     return this.call<Record<string, unknown>>("send_payment", { invoice });
   }
+  /** Keysend: invoice-free payment to a pubkey (tips/instant sends). */
+  sendKeysend(targetPubkey: string, amountShannons: bigint) {
+    return this.call<{ payment_hash?: string; status?: string }>("send_payment", {
+      target_pubkey: targetPubkey,
+      amount: "0x" + amountShannons.toString(16),
+      keysend: true,
+    });
+  }
   getPayment(paymentHash: string) {
-    return this.call<Record<string, unknown>>("get_payment", { payment_hash: paymentHash });
+    return this.call<Record<string, unknown>>("get_payment", { payment_hash: with0x(paymentHash) });
   }
 }
 

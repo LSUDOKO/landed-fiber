@@ -25,7 +25,7 @@ type Invoice = {
 const at = (ms: number) => new Date(ms).toLocaleString();
 
 export function Receipt({ paymentHash }: { paymentHash: string }) {
-  const { data, error, isLoading } = useSWR<{ invoice: Invoice }>(`/api/fiber/invoices/${paymentHash}`, fetcher);
+  const { data, error, isLoading } = useSWR<{ invoice: Invoice; fiber?: Record<string, unknown> }>(`/api/fiber/invoices/${paymentHash}`, fetcher);
   const inv = data?.invoice;
 
   return (
@@ -56,6 +56,12 @@ export function Receipt({ paymentHash }: { paymentHash: string }) {
                 ],
                 ["Mode", inv.mode === "live" ? "Live Fiber testnet invoice" : "Demo mode (no fnn node configured)"],
                 ["Payment hash", <code key="h" style={{ wordBreak: "break-all" }}>{inv.paymentHash}</code>],
+                data.fiber
+                  ? ["Receiver node says", <code key="f1" style={{ wordBreak: "break-all" }}>{JSON.stringify(data.fiber.receiverInvoice ?? data.fiber.receiverInvoiceError ?? "—").slice(0, 180)}</code>]
+                  : null,
+                data.fiber
+                  ? ["Payer node says", <code key="f2" style={{ wordBreak: "break-all" }}>{JSON.stringify(data.fiber.payerPayment ?? data.fiber.payerPaymentError ?? "—").slice(0, 180)}</code>]
+                  : null,
               ]}
             />
             <p className="small muted">
