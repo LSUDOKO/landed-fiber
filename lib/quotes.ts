@@ -26,7 +26,7 @@ export async function loadQuote(fiat: string, amount: number, token: "USDC" | "U
   const perUsd = home === "USD" ? 1 : (fx?.data?.rates[home.toLowerCase()]?.value ?? 0) / (fx?.data?.rates.usd?.value ?? 1);
   return { quote, peg: null, home: perUsd > 0 ? { code: home, perUsd, cost: amount * perUsd } : null, corridor: { fiat, country: corridor.country, flag: corridor.flag, locale: corridor.locale }, sources: [tk.source, ref.source, dir.source, fx?.source].filter((v): v is NonNullable<typeof v> => !!v), asOf: new Date().toISOString() };
 }
-export type LockedQuote = { id: string; owner: string; status: string; fiat: string; usdCents: number; feeCents: number; fiatAmount: number; rate: number; venue: string; senderCurrency: string; senderAmount: number; expiresAt: number; indicative: true; withdrawalFeeKnown: boolean };
+export type LockedQuote = { id: string; owner: string; status: string; fiat: string; usdCents: number; feeCents: number; fiatAmount: number; rate: number; venue: string; senderCurrency: string; senderAmount: number; expiresAt: number; indicative: true; withdrawalFeeKnown: boolean; invoiceHash?: string };
 export async function lockQuote(owner: string, args: { fiat: string; senderCurrency: string; amount?: string; exact?: number }) {
   const corridor = getCorridor(args.fiat)!;
   if (![...corridor.senders, "USD"].includes(args.senderCurrency)) throw new ApiError("Unsupported sender currency for this corridor.");

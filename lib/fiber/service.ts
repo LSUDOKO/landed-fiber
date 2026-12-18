@@ -25,8 +25,12 @@ export async function createInvoice(owner: string, quoteId: string, note: string
   const quote = await getLockedQuote(quoteId);
   if (!quote) throw new ApiError("Quote not found.", 404);
   requireOwner(quote, owner);
-  const prior = (quote as LockedQuote & { invoiceHash?: string }).invoiceHash;
-  if (prior) return requireInvoice(prior);
+  const prior = quote.invoiceHash;
+  if (prior) {
+    const existing = await requireInvoice(prior);
+    if (existing.poolId !== poolId) throw new ApiError("This quote was already used for another transfer.", 409);
+    return existing;
+  }
   if (quote.expiresAt <= Date.now()) throw new ApiError("Quote expired. Request a fresh quote.", 410);
   if (quote.status !== "locked") throw new ApiError("Invoice creation is already in progress. Check your history.", 409);
   const asset = settlementAsset();
