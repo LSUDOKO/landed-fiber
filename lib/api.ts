@@ -32,20 +32,22 @@ export async function body<T>(req: Request, schema: z.ZodType<T>): Promise<T> {
   return validated.data;
 }
 
-export function endpoint(handler: (context: ApiContext) => Promise<unknown>, mutation = true) {
+export function endpoint(handler: (context: ApiContext) => Promise<unknown>, mutation = true, createSession = mutation) {
   return async (req: Request) => {
     let owner: string;
     try {
       if (mutation) {
         const origin = req.headers.get("origin");
-        if ((origin && origin !== new URL(req.url).origin) || req.headers.get("sec-fetch-site") === "cross-site") throw new ApiError("Cross-origin actions are not allowed.", 403);
+        const requestUrl = new URL(req.url);
+        requestUrl.host = req.headers.get("host") ?? requestUrl.host;
+        if ((origin && origin !== requestUrl.origin) || req.headers.get("sec-fetch-site") === "cross-site") throw new ApiError("Cross-origin actions are not allowed.", 403);
         if (req.headers.get("x-landed-write") !== "1") throw new ApiError("Use the Landed application to perform this action.", 403);
       }
       owner = existingOwner(req) ?? capability();
       if (mutation && !await consumeBudget(`requests:${owner}:${Math.floor(Date.now() / 60_000)}`, 1, 40)) throw new ApiError("Too many actions. Try again in one minute.", 429);
       const result = await handler({ req, owner });
       const response = result instanceof Response ? result : json(result);
-      if (!existingOwner(req)) response.headers.append("set-cookie", `landed_session=${signSession(owner)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=2592000${new URL(req.url).protocol === "https:" ? "; Secure" : ""}`);
+      if (createSession && !existingOwner(req)) response.headers.append("set-cookie", `landed_session=${signSession(owner)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=2592000${new URL(req.url).protocol === "https:" ? "; Secure" : ""}`);
       return response;
     } catch (e) {
       return json({ error: e instanceof ApiError ? e.message : "Service unavailable. Check configuration and payment status before retrying." }, { status: e instanceof ApiError ? e.status : 503 });

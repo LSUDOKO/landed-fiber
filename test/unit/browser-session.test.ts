@@ -1,0 +1,8 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+beforeEach(() => vi.resetModules());
+afterEach(() => vi.unstubAllGlobals());
+describe("sender session bootstrap", () => {
+  it("shares one bootstrap across concurrent mutations", async () => { const calls: string[] = []; vi.stubGlobal("fetch", vi.fn(async (url: string) => { calls.push(url); return new Response("{}", { status: 200 }); })); const { writeJson } = await import("@/lib/fiber/browser"); await Promise.all([writeJson("/one", {}), writeJson("/two", {})]); expect(calls.filter(url => url === "/api/fiber/session")).toHaveLength(1); expect(calls).toHaveLength(3); });
+  it("sends operator access only as an explicit request header", async () => { const fetch = vi.fn(async () => new Response("{}", { status: 200 })); vi.stubGlobal("fetch", fetch); const { writeJson } = await import("@/lib/fiber/browser"); await writeJson("/pay", {}, "POST", "operator-test-only"); const call = vi.mocked(fetch).mock.calls as unknown as [string, RequestInit][]; expect(call[1][1].headers).toMatchObject({ "x-payer-key": "operator-test-only" }); expect(call[1][0]).toBe("/pay"); });
+  it("allows recovery after a bootstrap transport failure", async () => { const fetch = vi.fn().mockRejectedValueOnce(new Error("offline")).mockResolvedValue(new Response("{}", { status: 200 })); vi.stubGlobal("fetch", fetch); const { writeJson } = await import("@/lib/fiber/browser"); await expect(writeJson("/one", {})).rejects.toThrow("offline"); await expect(writeJson("/one", {})).resolves.toEqual({}); expect(fetch).toHaveBeenCalledTimes(3); });
+});
