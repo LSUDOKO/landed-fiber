@@ -1,291 +1,793 @@
-<p align="center"><img src="public/brand/banner.svg" alt="Landed — money home over Fiber Network: Dubai sender node to Lucknow receiver node through a rate-locked hold invoice" width="100%"></p>
-
-# LANDED
-
-[![ci](https://github.com/LSUDOKO/landed-fiber/actions/workflows/ci.yml/badge.svg)](https://github.com/LSUDOKO/landed-fiber/actions/workflows/ci.yml) [![live demo](https://img.shields.io/badge/live%20demo-landed--fiber.vercel.app-c2410c)](https://landed-fiber.vercel.app) [![demo video](https://img.shields.io/badge/demo%20video-82s%20live%20settlement-111827)](demo-video.mp4) ![Fiber fnn v0.10.1](https://img.shields.io/badge/Fiber-fnn%20v0.10.1-1f2937) ![CKB testnet](https://img.shields.io/badge/CKB-testnet-1f2937) ![tests](https://img.shields.io/badge/tests-84%20unit%20·%2012%20e2e-brightgreen)
-
-Landed lets a worker abroad send money home over **Fiber Network** (fnn v0.10.1) on CKB testnet and *see the exact amount land before paying*: a server-reserved 15-minute quote, a printed 0.75% fee, funds locked in a **Fiber hold invoice**, and a claim link the family settles in seconds — no wallet, no app, no bank queue. Every settlement is confirmed by both Fiber nodes and kept as a permanent receipt.
-
-**Live demo:** https://landed-fiber.vercel.app (hosted demo-mode UI, no install) · **Live nodes:** two local fnn v0.10.1 testnet nodes (setup in [docs/FIBER-LIVE.md](docs/FIBER-LIVE.md)) · **Video:** [`demo-video.mp4`](demo-video.mp4) (82s, recorded against the live nodes: quote → hold invoice → pay → Hindi claim → settled → receipt → node status → keysend)
-
 <p align="center">
-  <img src="docs/screenshots/send.png" alt="Send flow: server-reserved 15-minute quote, AED to INR exact-target entry" width="49%">
-  <img src="docs/screenshots/node.png" alt="Live Fiber node status: receiver and payer fnn v0.10.1 nodes, ChannelReady channel, RUSD whitelisted" width="49%">
+  <img src="public/brand/banner.png" alt="Landed — closer to home, clearer at every step. Authentic Landed brush logo, black-and-ivory theme, and a quote-to-hold-to-claim payment journey." width="100%">
 </p>
 
-| Try it | What you see |
-| --- | --- |
-| [`/`](https://landed-fiber.vercel.app) | Live ranked quotes per corridor with the 90-day “good day to send?” percentile meter |
-| [`/send`](https://landed-fiber.vercel.app/send) | Exact-target or you-send quoting, 15-minute rate reservation, hold-invoice creation, wallet invoice QR |
-| [`/request`](https://landed-fiber.vercel.app/request) | Ask-for-money link with reason + WhatsApp share, and an instant keysend tip |
-| [`/pool`](https://landed-fiber.vercel.app/pool) | Family goal pool: distinct contribution invoices, funded-progress settlement |
-| [`/c`](https://landed-fiber.vercel.app/c) | Receiver claim page (EN / हिन्दी / Bahasa): locked amount, one-tap settle |
-| [`/r/<paymentHash>`](https://landed-fiber.vercel.app) | Persistent receipt: timeline, receiver `Paid`, payer `Success`, routing fee, savings |
-| [`/node`](https://landed-fiber.vercel.app/node) | Live node identity, peers, channels, balances and asset readiness (locally = real fnn nodes) |
-| [`/history`](https://landed-fiber.vercel.app/history) | Owned transfer history, restart-persistent |
-
-## Check it in five minutes
-
-Nothing below asks you to trust a screenshot. Each line is something you can open or run yourself.
-
-| Claim | How to check it |
-| --- | --- |
-| Two real fnn nodes settle the money | `curl localhost:3000/api/fiber/node` (locally) prints both pubkeys, `ChannelReady` channels with balances, and matching-asset status; [/node](app/node/page.tsx) renders the same |
-| A hold invoice really locks, then releases on claim | Full app proof: `BASE_URL=http://localhost:3000 pnpm fiber:smoke` → `SMOKE OK` with receiver `Paid` / payer `Success` (observed: invoice `7c7a4548…2837`, paid→settled **0.79s**) |
-| Unpaid claims cannot steal the money | The smoke script itself asserts this: claim-before-pay must fail, and it does |
-| Payment hashes use the CKB hash, not sha256 | `pnpm test` → `test/unit/ckbHash.test.ts` pins blake2b-person output against Python `hashlib` vectors |
-| Receipts leak no secrets | The smoke script greps the receipt for `preimageCipher` / `payment_preimage` / `claimCipher` and fails if found |
-| Keys end never blind-retries | Keysend/pool/pay routes poll node status and return *check status* on uncertainty; covered by unit + Playwright suites |
-| Channels are funded on CKB testnet | Faucet claims `710867` (receiver) and `710868` (payer), 100,000 CKB each; balances readable at [/node](app/node/page.tsx) and summing to the 8,900 CKB channel capacity |
-| The suite is real | `pnpm test` (**84 passed**), `pnpm test:e2e` (**12 passed**, desktop + mobile), `pnpm typecheck && pnpm lint && pnpm build` — all re-run 18 Dec 2026 |
-
-## Where each question is answered
-
-| Question | Where |
-| --- | --- |
-| What problem, for whom, how often | [The problem](#the-problem) below, [docs/BUSINESS.md](docs/BUSINESS.md) |
-| How big the market is, with working shown | [How big it is](#how-big-it-is) |
-| Why Fiber, and exactly how it is used | [How it uses Fiber](#how-it-uses-fiber), [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) |
-| Judge-by-judge evidence | [Judging criteria, in detail](#judging-criteria-in-detail) |
-| What was measured, including failures | [Measured results](#measured-results) |
-| What is real vs simulated on the hosted site | [Live and mocked](#live-and-mocked) |
-| Security model | [Security model](#security-model), `lib/security.ts` |
-| Run it yourself in 2 minutes (demo) / live testnet | [Run it yourself](#run-it-yourself) |
-| Business, pricing, go-to-market | [docs/BUSINESS.md](docs/BUSINESS.md) |
-
-## The problem
-
-**Remittance is expensive, and the price is hidden.** The global average cost of sending $200 internationally is **6.36%** ([World Bank Remittance Prices Worldwide](https://remittanceprices.worldbank.org/homepage)) — and most of that cost is not a visible fee. It is the exchange-rate margin: the sender is quoted one rate, the family receives another, and nobody shows the sender the final local-currency amount before they commit. Settlement then takes hours to days through correspondent banking.
-
-**The corridor is one of the largest financial flows on earth.** India is the world’s largest remittance recipient, at roughly **$125B+ in a single recent year** (World Bank / [KNOMAD](https://www.knomad.org/) migration and remittance briefs). The senders are overwhelmingly migrant workers — Gulf construction staff, nurses in Singapore, seafarers, students — sending monthly, for rent, school fees and medicine. The receivers are parents who should not need a bank branch, a card or a crypto wallet to be paid.
-
-**Three frictions compound:**
-
-1. **No certainty of amount.** “They get exactly ₹5,000” is the sentence families actually care about. Incumbent apps quote an *amount sent*; the *amount received* emerges later, after FX conversion and deductions nobody itemised.
-2. **No certainty of timing.** A hold-until-claim model fixes this structurally: either the receiver claims and it settles in seconds, or the invoice expires and the money returns — no limbo, no support ticket.
-3. **Micropayments don’t survive legacy rails.** A printed 0.75% fee ($1.50 on $200) only works when moving value costs ~nothing per payment. Payment channels make that true; card/agent networks cannot.
-
-<p align="center"><img src="docs/screenshots/family-scenario.jpg" alt="Ravi in Dubai sending, Amma in Lucknow claiming — the two phones Landed connects" width="100%"></p>
-
-## How big it is
-
-Start from the cited corridor size and show the arithmetic (illustrative, not a forecast):
-
-- India remittance inflow: **~$125B / year** (World Bank/KNOMAD, see above).
-- Friction at the global-average 6.36% cost: **125B × 6.36% ≈ $7.9B per year** paid by senders/receivers worldwide on this corridor alone — the pool a transparent, channel-settled product competes for.
-- Landed’s printed fee is **0.75%** of send value. Capture scenarios on corridor volume: 0.01% share ($12.5M volume) ≈ **$94k/yr** fee revenue; 0.1% ($125M) ≈ **$938k/yr**; 1% ($1.25B) ≈ **$9.4M/yr**. The point is not the scenario — it is that even the smallest wedge is a real business at channel costs, *if* trust and receiver UX are solved. That is why the product work went into exact-amount quoting, hold-invoice claims and receipts, not into more corridors.
-
-The same pattern repeats in every major corridor (Philippines, Pakistan, Bangladesh, Indonesia, Nigeria — all ranked in the World Bank bilateral data linked above), and each new corridor in Landed is a config entry (`lib/corridors.ts`), not new code.
-
-## What it does
-
-Ravi, working in Dubai, opens Landed and types the exact rupees his mother needs — ₹5,000 for medicine. The server reserves a quote for 15 minutes: it converts AED→USD→INR at live ranked market rates, deducts the printed 0.75% fee, rounds *up* so Amma never lands short, and creates a **Fiber hold invoice** on the receiver node. Ravi pays the invoice (wallet QR, or operator test payer locally). The payment is **held** — visible as `Received` on the receiver node — until Amma opens the WhatsApp claim link. The page is in Hindi, shows ₹5,000 locked for her, and one tap settles the hold invoice: receiver `Paid`, payer `Success`, routing fee `0x0` observed on direct channel. She gets a permanent receipt URL the whole family can re-open. If nobody claims, the invoice expires and the funds return by protocol, not by customer support.
-
-Worked example from the live app (captured in [demo-video.mp4](demo-video.mp4)): ₹5,000 exact target → hold invoice → paid over Fiber → Hindi claim settled in ~5s end-to-end (0.79s paid→settled on the automated smoke run). Typical $200 send maths: bank-average cost **$12.72** at 6.36% vs Landed fee **$1.50** at 0.75% — the family keeps ≈$11.22 more, shown on the fee-race card before paying.
-
-## Using it, role by role
-
-| Who | Screen | What they do there |
-| --- | --- | --- |
-| Sender (Ravi, Dubai) | [`/send`](app/send/page.tsx) | Enter exact target or send amount in AED/SGD/USD; reserve the 15-min quote; pay the Fiber invoice (wallet QR or operator payer); cancel unpaid invoices safely; share the claim link on WhatsApp |
-| Receiver (Amma, Lucknow) | [`/c`](app/c/page.tsx) | Open link → see exact rupees locked → claim in EN/हिन्दी/Bahasa → settled panel + cash-out states. No wallet, no app, no keys |
-| Family (siblings abroad) | [`/pool`](app/pool/page.tsx) | Chip into one goal (school fees) via distinct held contribution invoices; settlement coordinates only when the goal is actually funded |
-| Requester (family at home) | [`/request`](app/request/page.tsx) | Ask for an exact amount with a reason (“for medicine”) → shareable exact-amount invoice link; also receive instant keysend tips |
-| Operator / judge | [`/node`](app/node/page.tsx) | Live fnn identity, peers, channels, balances, asset match — the same data behind every receipt |
-
+<h1 align="center">Landed × Fiber Network</h1>
+<p align="center"><strong>Family support, made clearer — from the first request to a verifiable payment receipt.</strong></p>
 <p align="center">
-  <img src="docs/screenshots/claim.png" alt="Receiver claim page: locked rupees, Hindi, one-tap claim" width="49%">
-  <img src="docs/screenshots/receipt.png" alt="Persistent receipt: full state timeline with node evidence" width="49%">
+  <a href="https://landed-fiber.vercel.app">Explore the hosted demo</a> ·
+  <a href="#judge-quick-start">Judge quick start</a> ·
+  <a href="#architecture">Architecture</a> ·
+  <a href="#judging-criteria">All nine judging criteria</a> ·
+  <a href="#evidence">Proof and screenshots</a>
 </p>
 
-## Judging criteria, in detail
+> **What exists today:** a working CKB testnet prototype for indicative recipient-amount quotes, Fiber hold invoices, recipient-authorized release, requests, shared family goals, keysend and persistent receipts. **What it is not:** a licensed remittance service, executed FX product, stablecoin-settlement proof or bank/UPI payout system. The public Vercel deployment is **demo mode**; real Fiber settlement has been verified in the **local two-node testnet environment**.
 
-The announcement judges on nine criteria. Each subsection below states what judges look for, what Landed shipped, and the proof you can run.
+## At a glance
+
+| | Landed today |
+|---|---|
+| Submission | Show Me the Use Case: Fiber Network Product Hackathon |
+| Product thesis | Help families coordinate why money is needed, how much is needed and what actually happened to the payment |
+| Working settlement rail | Fiber Network, fnn `0.10.1`, funded CKB testnet channel |
+| Frontend / backend | Next.js `16.5.1`, React `19.3.1`, TypeScript, server-side JSON-RPC |
+| Durable storage | SQLite locally / libSQL remotely; revision-based state updates |
+| Verified asset | CKB, eight decimal places; explicit **1 USD-equivalent = 1 CKB test mapping** |
+| Hosted environment | [Vercel demo](https://landed-fiber.vercel.app), not connected live Fiber proof |
+| Recorded implementation checks | 84 unit tests, 12 desktop/mobile browser tests, type checking, lint and production build |
+| Latest inspected public CI | [Successful run 50359696884](https://github.com/LSUDOKO/landed-fiber/actions/runs/50359696884), public commit `ec4bbcb` |
+| Commercial validation | No claimed paying customers, external traction, partnerships or proven product-market fit |
+| License / origin | MIT; evolved from the author’s earlier Landed quote-engine prototype |
+
+This README connects **research → product decisions → implementation → verifiable evidence → remaining validation**. Technical test results below were recorded on 18 December 2026; documentation and public readiness checks were refreshed on 19 December 2026. Documentation refreshes are not new payment tests.
+
+## Contents
+
+- [Judge quick start](#judge-quick-start)
+- [The broader problem](#the-broader-problem)
+- [Market research and opportunity](#market-research-and-opportunity)
+- [Product and user journeys](#product-and-user-journeys)
+- [Competition and differentiation](#competition-and-differentiation)
+- [Architecture](#architecture)
+- [How Fiber is actually used](#how-fiber-is-actually-used)
+- [Judging criteria](#judging-criteria)
+- [Evidence](#evidence)
+- [Business model and go-to-market](#business-model-and-go-to-market)
+- [Security, custody and regulation](#security-custody-and-regulation)
+- [Roadmap and launch gates](#roadmap-and-launch-gates)
+- [Run and verify locally](#run-and-verify-locally)
+- [API reference](#api-reference)
+- [Submission field coverage](#submission-field-coverage)
+- [Repository and media](#repository-and-media)
+- [Sources](#sources)
+
+## Judge quick start
+
+### Choose the right environment
+
+1. **See the brand and demo:** open [the public website](https://landed-fiber.vercel.app). Treat its transactions as demonstrations, not real settlement.
+2. **Check that distinction yourself:** open [the hosted node endpoint](https://landed-fiber.vercel.app/api/fiber/node). The latest inspection returned `live: false`, `mode: "demo"`.
+3. **Inspect actual settlement evidence:** open the [local testnet receipt](docs/screenshots/receipt.png), [local node screen](docs/screenshots/node.png), [Fiber setup guide](docs/FIBER-LIVE.md) and [CI run](https://github.com/LSUDOKO/landed-fiber/actions/runs/50359696884).
+4. **Reproduce a live payment:** follow [local setup](#run-and-verify-locally), using your own authorized, funded testnet nodes. The smoke command spends a small amount of testnet CKB.
+5. **Review the design:** use the rendered [system](docs/assets/system-architecture.png), [payment sequence](docs/assets/payment-sequence.png) and [state/clock](docs/assets/payment-states.png) diagrams. Detailed source-level invariants are in [ARCHITECTURE.md](docs/ARCHITECTURE.md).
+
+### Five-minute review path
+
+| Step | Inspect | What it establishes | What it does not establish |
+|---|---|---|---|
+| 1 | [Home](docs/screenshots/home.png) and [send](docs/screenshots/send.png) | Actual brand and sender interface | Executed FX or live hosted settlement |
+| 2 | [Node screen](docs/screenshots/node.png) | Locally configured fnn nodes and matching CKB channels | Guaranteed spend capacity for every amount or fiat readiness |
+| 3 | [Receipt](docs/screenshots/receipt.png) | A recorded `0.10 CKB` settlement, receiver `Paid`, payer `Success` | Production latency, stablecoin delivery or bank credit |
+| 4 | [Claim](docs/screenshots/claim.png), [request](docs/screenshots/request.png), [pool](docs/screenshots/pool.png) | Real interfaces and explicit custody/non-atomicity warnings | Customer traction or a completed funded pool |
+| 5 | [Tests](#tests-and-measurements), [criteria](#judging-criteria), [roadmap](#roadmap-and-launch-gates) | Engineering coverage and honest next gates | A security certification, regulatory approval or proven business |
+
+## The broader problem
+
+### Money crosses borders; family needs do not wait
+
+Remittances are not just an annual market total. They support recurring household obligations: food, housing, education, medical care and unexpected expenses. A small payment can be disproportionately important to the person receiving it, while the sender must understand the rate, fees, delivery method and payment status.
+
+The broader problem has three layers:
+
+1. **Economic friction.** Small transfers can carry materially higher percentage costs. Families who send frequently may have less room to absorb those costs.
+2. **Coordination friction.** A recipient’s need, a shared family goal and the sender’s payment may live in separate conversations and payment applications. Landed tests whether requests and shared goals can reduce that coordination effort; this is a product hypothesis, not a measured universal behavior.
+3. **Trust and payment-state friction.** A created invoice, a submitted payment, a held payment, a released payment and a bank payout are different events. An understandable interface should not collapse them into “done.” Landed makes those differences inspectable on its implemented Fiber rail.
+
+Landed is not claiming that existing providers fail to show rates or recipient amounts. Many already do. The opportunity is to combine **recipient-led coordination** with **conditional, verifiable payment states**, then establish whether that combination improves outcomes for real families.
+
+### Evidence that the cost problem is real
+
+[![RBI research: small transfers below $200 cost 4.6% on average versus 2.4% for $200–$500 transfers in the 2023–24 survey.](docs/assets/small-transfer-costs.png)](docs/assets/small-transfer-costs.png)
+
+*Branded rendering of RBI’s sixth inward-remittance survey, not a Landed price comparison. [Full resolution](docs/assets/small-transfer-costs.png) · [Editable SVG](docs/assets/small-transfer-costs.svg) · [RBI article, Chart 7](https://rbi.org.in/scripts/BS_ViewBulletin.aspx?Id=23260) · [Original RBI chart](https://www.rbi.org.in/scripts/images/03AR19032025_7.jpg).*
+
+| Source observation | Value | Scope / period | Meaning |
+|---|---:|---|---|
+| Weighted-average cost, below $200 | 4.6% | India inward remittances, RBI survey 2023–24 | Higher relative burden in the smallest bracket |
+| Weighted-average cost, $200–$500 | 2.4% | Same survey and period | Valid within-survey comparison |
+| Global cost of sending $200 | 6.36% | World Bank RPW, Q3 2025 | Global benchmark, **not** a UAE–India provider quote |
+| SDG 10.c goal | Below 3% | UN goal for 2030 | Policy ambition, not Landed’s achieved total cost |
+
+RBI reports that the below-$200 bracket had the highest transaction count as well as the highest weighted-average cost. Illustratively, `4.6% × $150 = $6.90`; that arithmetic is not a present-day provider quote. Similarly, `6.36% × $200 = $12.72` is a global benchmark calculation, not a “bank average” or a demonstrated saving from using Landed.
+
+The RBI survey covered 30 authorized-dealer banks representing approximately 99% of remittance value, alongside two money-transfer operators and two fintech companies. Its findings provide stronger evidence than an invented testimonial or an isolated illustrative family story. [Source: RBI, published 19 March 2025](https://rbi.org.in/scripts/BS_ViewBulletin.aspx?Id=23260).
+
+### What the evidence does not prove
+
+- It does not establish that most cost is hidden FX margin.
+- It does not establish that all providers are slow, opaque or cash-only.
+- It does not establish that Fiber alone eliminates funding, FX, compliance, liquidity or payout costs.
+- It does not prove that recipients prefer a claim step or that conditional holding improves retention.
+- It does not prove that the prototype’s 0.75% accounting allocation is a sustainable, all-in remittance price.
+
+Those distinctions matter: the market problem is evidenced; Landed’s commercial solution still needs customer and operational validation.
+
+## Market research and opportunity
+
+### Global context, not an inflated addressable market
+
+[![World Bank 2024 estimates: $905 billion worldwide, $685 billion to low- and middle-income countries and $129 billion to India. These scopes overlap and are not additive.](docs/assets/global-market.png)](docs/assets/global-market.png)
+
+*[Full resolution](docs/assets/global-market.png) · [Editable SVG](docs/assets/global-market.svg) · [World Bank source](https://blogs.worldbank.org/en/peoplemove/in-2024--remittance-flows-to-low--and-middle-income-countries-ar). These are historical 2024 estimates, not 2026 actuals or forecasts.*
+
+| Scope | Officially recorded annual flows | Source period |
+|---|---:|---|
+| Worldwide | $905 billion | World Bank 2024 estimate |
+| Low- and middle-income countries | $685 billion | World Bank 2024 estimate |
+| India | $129 billion | World Bank 2024 estimate |
+
+India is included within the LMIC total; LMIC flows are included within worldwide flows. Adding the three figures would double-count the market. Annual transfer value is also not software revenue, customer count or a measure of addressable low-value transactions.
+
+### Why a UAE–India beachhead is reasonable
+
+The broader ambition is international family support. The proposed first commercial research segment is UAE-based workers supporting family in India: a concentrated corridor with a documented flow of money and multiple existing delivery competitors.
+
+RBI’s **2023–24** survey reports:
+
+- India inward remittances of **$118.7 billion** for that period.
+- UAE share of **19.2%**; US **27.7%**, UK **10.8%**, Saudi Arabia **6.7%**, Singapore **6.6%**.
+- GCC countries together account for **38%**.
+- India-origin international migrants numbered **18.5 million in 2024**, with roughly half in GCC countries.
+- **73.5%** of remittances handled by the surveyed MTOs were digital. That is **not** 73.5% of all Indian transfers, families or migrants.
+
+The World Bank’s $129 billion India estimate and RBI’s $118.7 billion survey-period figure use different periods and definitions. They are displayed separately, not treated as inconsistent observations of one identical period.
+
+### TAM, serviceability and a realistic first cohort
+
+| Layer | Calculation / definition | Interpretation |
+|---|---|---|
+| Broad market context | $905bn worldwide / $685bn LMIC, 2024 estimates | Size of the surrounding problem, not a serviceable market today |
+| Historical corridor envelope | `$118.7bn × 19.2% ≈ $22.8bn` | Rough UAE-source envelope using RBI’s 2023–24 data; includes the survey’s covered remittance categories |
+| Future eligible flow scenario | `1% × $22.8bn ≈ $228m` | **Assumption**, conditional on lawful coverage, eligible customers, assets and payout capacity; not a measured SAM |
+| Initial pilot target | 100 active families, once permitted | Planning target; no claim that these families are recruited |
+| Annualized pilot flow scenario | `100 × $200/month × 12 = $240,000` | Steady-state illustration, not traction or a forecast |
+| Larger cohort scenario | `1,000 × $200/month × 12 = $2.4m` | Scale sensitivity, not committed demand |
+
+The RBI source-country table covers family maintenance and savings and also relevant withdrawals from non-resident deposits. Its corridor envelope should not be relabeled as the exact low-value household segment Landed could serve.
+
+A defensible SAM requires bottom-up evidence: licensed delivery geography, reachable employers/community channels, eligible transfer sizes, recipient payout coverage, funded channels, customer demand and affordability after **all** costs. No global-average cost percentage is multiplied by India’s total volume and presented as observed market loss.
+
+### The gap worth validating
+
+**Hypothesis:** families may value an integrated recipient request, shared goal, conditional payment and understandable receipt more than another generic “send money” interface.
+
+The proposed advantage is not “we are first,” “we are cheapest” or “nobody shows the recipient amount.” It is a focused workflow built on a programmable payment rail. The defensibility, if earned, would come from reliability, liquidity, lawful distribution, support and user trust—not from an open-source interface alone.
+
+## Product and user journeys
+
+### What the prototype does
+
+| Capability | User purpose | Implemented behavior | Boundary |
+|---|---|---|---|
+| Recipient-amount quote | Start with what the family needs | Server recomputes indicative amount, fee, rate and source freshness | No executed exchange trade or fiat guarantee |
+| Fiber hold invoice | Make payment conditional on release | Persisted preimage/hash, `new_invoice`, externally payable QR | Invoice creation alone locks no funds |
+| Sender payment / external payer | Fund the invoice | Separate Fiber payer; restricted operator test payer where authorized | Browser has no unrestricted operator spending key |
+| Recipient claim | Authorize release from a simple interface | Private capability checked before `settle_invoice` | Settlement is to the operator receiver, not a recipient wallet or bank |
+| Requests | Express an amount and purpose | Shareable request / QR workflow | No implemented WhatsApp business integration |
+| Family pools | Coordinate contributions to a common goal | Distinct invoices, target checks, aggregate claim | Application-coordinated and **non-atomic** |
+| Keysend | Send without an invoice | Real `send_payment` with `keysend: true` to the operator receiver | Separate from recipient-capability hold flow |
+| History / receipts | Understand what happened | Durable statuses, timestamps and sanitized evidence | Not legal proof of bank delivery |
+| Rate alerts | Monitor a target | Persistent alerts, owner polling, protected check job, optional HTTPS webhook | Cron scheduling must be separately provisioned |
+| Node status | Explain operational readiness | Receiver/payer information, asset matching, persistence checks | Overall readiness is not full commercial readiness |
+
+### Sender journey
+
+1. Choose a supported recipient currency and enter either the sender amount or desired recipient amount.
+2. Review the indicative quote, fee allocation, market source and expiry. Exact-target calculations round upward so arithmetic rounding does not silently underfund the modeled target.
+3. Create an invoice from the owned, unexpired quote. The backend, not client-supplied financial fields, determines settlement units.
+4. Pay the invoice with a separate Fiber payer or use the explicitly authorized local operator test-payer path.
+5. Share the **private claim capability** with the intended recipient; keep it out of public screenshots, logs and source control.
+6. Observe pending/held/settled status and retain the sanitized receipt.
+
+### Recipient journey
+
+1. Open the claim interface on a phone; English, Hindi and Bahasa Indonesia options are available.
+2. Enter or follow the privately shared claim capability.
+3. Preview the transfer and read the custody/testnet warning.
+4. Authorize claim. The server releases the held invoice only when the payment is eligible.
+5. See the settled state after receiver-node confirmation.
+
+The recipient does not need to operate a personal Fiber node or manage a personal Fiber wallet for this prototype interface. They still rely on the operator’s infrastructure, custody and claim-secret protection. “Walletless” must not be read as “non-custodial.”
+
+### Family scenario: an illustration, not traction
+
+A family member working abroad receives a request for school expenses. They review an indicative recipient target, fund a Fiber hold invoice and privately share the claim capability. The recipient authorizes release; the application records the payment’s real state.
+
+The [existing Dubai–Lucknow family visual](docs/screenshots/family-scenario.jpg) illustrates that workflow. It is an AI-generated scenario illustration, not a photograph of customers, a testimonial, a completed ₹5,000 bank transfer or evidence that one city pair defines the market.
+
+### Onboarding and accessibility
+
+The product reduces visible protocol vocabulary in the family-facing flow while retaining invoice and node evidence for users who want it. Amount-first forms, QR sharing, language choices, status explanations and desktop/mobile browser coverage support the intended onboarding path.
+
+Remaining validation includes screen-reader review, keyboard and contrast auditing across every screen, low-end Android performance, weak-network behavior, claim-link handling in messaging applications, recipient comprehension and assistance when a payer is uncertain. Internal browser tests do not substitute for these studies.
+
+## Competition and differentiation
+
+| Alternative | Existing strength, supported by its own product page | Landed’s proposed focus | Honest disadvantage / unknown |
+|---|---|---|---|
+| [Wise, US→India page](https://wise.com/us/send-money/send-money-to-india) | Recipient amount, upfront fees, mid-market-rate explanation, tracking; recipient can receive through supported bank/UPI paths without a Wise account | Recipient coordination and conditional Fiber-state visibility | This source does not establish Wise UAE outbound availability; Landed has no fiat payout |
+| [Remitly, UAE→India](https://www.remitly.com/ae/en/money-transfer/send-money-to-india) | Established corridor, bank deposit, cash pickup, UPI and tracking | Requests, shared goals and claim-authorized holding | Remitly already provides real delivery methods and established operations |
+| [LuLu Money](https://www.lulumoney.com/) | Digital international transfers, rate visibility and tracking | Family workflow built around a programmable testnet rail | Landed lacks comparable regulated distribution and payout reach |
+| Direct crypto / payment-channel tools | Programmable value transfer for technically capable users | A family-facing interface above the rail | Custody, liquidity and lawful fiat delivery remain unresolved by UI alone |
+
+Product-page claims are not independent service-quality measurements. Fees and promotions change, so no cherry-picked promotional quote is used to assert permanent savings. Landed’s 0.75% accounting allocation is not directly comparable with a competitor’s delivered all-in price.
+
+## Architecture
+
+### System view and trust boundaries
+
+[![Landed system architecture: sender and recipient browsers connect to the Next.js API; CoinGecko supplies market references; encrypted state is persisted in SQLite/libSQL; private RPC connects independent payer and operator receiver nodes over Fiber on CKB testnet. Fiat delivery is outside the implemented boundary.](docs/assets/system-architecture.png)](docs/assets/system-architecture.png)
+
+*[Full resolution](docs/assets/system-architecture.png) · [Editable SVG](docs/assets/system-architecture.svg) · [Detailed architecture](docs/ARCHITECTURE.md).*
+
+| Layer | Responsibility | Trust / operational boundary |
+|---|---|---|
+| Browser | Forms, QR, language selection, claim preview, history and status | Untrusted input; never determines final financial fields or receives a general operator payer key |
+| Next.js API | Quote creation, ownership, capability validation, state transitions, reconciliation and receipts | Trusted application operator; validates JSON and same-origin mutations |
+| Market-data adapters | Indicative rates, venues, source time, depth and withdrawal-fee information | External reference data; not an exchange execution account |
+| SQLite / libSQL | Durable quotes, invoices, pools, keysend records, alerts and budgets | Back up with the encryption key; use remote libSQL for Vercel |
+| Fiber RPC adapter | JSON-RPC over server-side HTTP; receiver and payer URLs are distinct | Private authenticated access; 10-second transport timeout; no browser RPC exposure |
+| Receiver fnn | Creates hold invoice, reports state and settles with preimage | Operator-controlled custody endpoint |
+| Payer fnn / external wallet | Funds invoice and supplies payer-side evidence where accessible | Separate payer; arbitrary external wallet state is not globally visible |
+| CKB / Fiber channel | On-chain channel foundation and off-chain conditional value transfer | Requires matching funded, enabled `ChannelReady` asset capacity |
+| Future fiat services | Funding, executed FX and regulated local delivery | **Not connected or implemented** in the current payment system |
+
+### Payment sequence
+
+[![Eight-step payment flow: reserve quote, persist secrets and issue invoice, fund from separate payer, observe Received, validate recipient claim, request release, observe Paid and inspect a sanitized receipt.](docs/assets/payment-sequence.png)](docs/assets/payment-sequence.png)
+
+*[Full resolution](docs/assets/payment-sequence.png) · [Editable SVG](docs/assets/payment-sequence.svg).*
+
+1. **Quote:** `lockQuote` stores an owned, indicative 15-minute reservation. The server loads market data and recomputes the amount.
+2. **Preimage and durable record:** generate 32 random bytes, derive the CKB-personalized BLAKE2b-256 payment hash, encrypt the preimage and recoverable claim capability, and persist before requesting an invoice.
+3. **Invoice:** `new_invoice` uses the payment hash, hexadecimal asset amount, `Fibt` testnet discriminator and a 60-minute unpaid expiry.
+4. **Funding:** an independent payer uses `send_payment`. The restricted operator path checks authorization, matching payer-channel capacity and persistent budgets before sending.
+5. **Hold detection:** receiver `get_invoice` reports `Received`; Landed’s internal status becomes `paid`, meaning **held**, not yet settled.
+6. **Claim:** validate the private capability in constant time and check payment eligibility. A pool contribution cannot be individually claimed through the regular claim path.
+7. **Release:** reserve `settling`, then call `settle_invoice` with hash and preimage. Retry is bounded; uncertain outcomes remain reconcilable.
+8. **Evidence:** receiver `Paid` confirms `settled`. Configured payer `get_payment` is separately queried; local proof includes payer `Success`.
+9. **Receipt:** persist a sanitized view without owner identifiers, preimages, encrypted secrets or recoverable claim capabilities in public receipt responses.
+
+### State machine and three clocks
+
+[![Payment states and separate clocks: a 15-minute indicative quote, 60-minute unpaid invoice and node-observed held TLC deadline. Refunded needs receiver and payer evidence, not a timer alone.](docs/assets/payment-states.png)](docs/assets/payment-states.png)
+
+*[Full resolution](docs/assets/payment-states.png) · [Editable SVG](docs/assets/payment-states.svg). The graphic summarizes principal paths; the complete state definitions are below.*
+
+| Internal status | Meaning / transition evidence |
+|---|---|
+| `created` | Invoice record exists; no held-payment proof |
+| `submitting` | Payer send reserved or uncertain; do not blindly retry |
+| `paid` | Receiver reports `Received`; payment is held |
+| `settling` | Release reserved/requested; not yet confirmed |
+| `settled` | Receiver reports `Paid` |
+| `cancelling` | Unpaid cancellation reserved/requested |
+| `cancelled` | Unpaid cancellation confirmed |
+| `expired` | Unpaid invoice window has elapsed; not a paid refund |
+| `refund_pending` | A held payment’s observed deadline has passed or refund outcome remains unconfirmed |
+| `refunded` | Receiver cancellation/expiry **and** configured payer failure observed |
+| `failed` | Invoice creation failed; live failures do not become simulated success |
+
+**Clock 1 — quote reservation:** 15 minutes to use the quote for invoice creation. It is not an executed FX hedge. A held payment does not become refundable merely because this quote expires.
+
+**Clock 2 — unpaid invoice expiry:** 60 minutes for an unpaid invoice. Cancelling or expiring an unpaid invoice does not mean paid funds have been returned.
+
+**Clock 3 — held TLC deadline:** read from node-observed pending TLC evidence for the matching hash. Unknown deadline means unknown refund timing. An expired deadline is not itself refund confirmation, and a recipient claim near timeout can race with node state.
+
+### Persistence, idempotency and recovery
+
+- Records use parameterized SQL and a revision field. Updates compare the expected revision and retry boundedly rather than silently overwriting concurrent state.
+- Quotes are reserved before invoice creation; an existing invoice is reused for an idempotent repeat with the same context.
+- Preimages and recoverable capabilities are AES-256-GCM encrypted at rest. The claim lookup uses a separate hash, not the plaintext capability.
+- A stable encryption key allows restart recovery. Losing the key while retaining the database can make held invoices unrecoverable; back them up together.
+- Payer budgets are persisted. An ambiguous RPC outcome does not automatically release a reservation and invite duplicate spending.
+- Reconciliation queries node evidence and leaves prior state intact on transient RPC failure. The protected batch checks up to 500 oldest-checked nonterminal invoices and records the attempt before RPC.
+- Owner history is bounded to 500 records; pool contribution checks query pool invoices directly instead of relying on a truncated history list.
+- Keysend uncertainty is not automatically resent. Pool settlement can partially complete and must reconcile/retry remaining contributions safely.
+
+## How Fiber is actually used
+
+### Real RPC integration, not a decorative blockchain label
+
+The backend uses [its own typed JSON-RPC adapter](lib/fiber/client.ts), not a claimed SDK wrapper. Calls are server-side HTTP requests with `params: [args]`, request IDs, transport/error checks, optional bearer authentication and `cache: "no-store"`.
+
+| RPC | Actual purpose / important inputs | Confirmation rule |
+|---|---|---|
+| `node_info` | Inspect node identity and version | Connectivity alone is not asset capacity |
+| `list_channels` | Check enabled `ChannelReady` channels, balances and exact asset script | Receiver needs matching inbound capacity; operator payer needs matching outbound capacity |
+| `new_invoice` | Hex `amount`, `currency: "Fibt"`, description, `expiry: "0xe10"`, `payment_hash`; optional `udt_type_script` | Creates an invoice, not a payment |
+| `send_payment` | `{ invoice }` from the separate payer | Accepted request is not settlement evidence |
+| `get_invoice` | `payment_hash` on the receiver | `Received` is held; `Paid` confirms settlement |
+| `settle_invoice` | `payment_hash`, `payment_preimage` | Subsequent receiver observation confirms outcome |
+| `cancel_invoice` | `payment_hash` for an eligible unpaid invoice | Receiver evidence must confirm cancellation |
+| `get_payment` | `payment_hash` on configured payer | Independent payer-side result; unavailable for arbitrary external wallets |
+| `send_payment` with keysend | `target_pubkey`, hex `amount`, `keysend: true`; optional asset script | Reconcile payer outcome; do not conflate with hold-invoice claim |
+
+Official upstream references: [Fiber repository](https://github.com/nervosnetwork/fiber), [RPC documentation](https://github.com/nervosnetwork/fiber/blob/develop/crates/fiber-lib/src/rpc/README.md), [invoice specification](https://github.com/nervosnetwork/fiber/blob/develop/docs/specs/payment-invoice.md). Upstream `develop` can evolve; the recorded integration uses fnn **0.10.1**.
+
+### Asset and amount semantics
+
+- **`Fibt` denotes testnet**, not a stablecoin or fiat asset.
+- CKB has **eight decimals**; `100,000,000 shannons = 1 CKB`.
+- The prototype maps **1 USD-equivalent to 1 CKB** for test amounts. It does not purchase CKB at that rate or execute the displayed fiat conversion.
+- Non-CKB/xUDT configuration requires valid actual decimals, an exact `code_hash` / `hash_type` / `args` type script, and matching funded channels on the applicable side.
+- A token whitelist or RUSD reference is not proof of a funded stablecoin channel or a successfully settled stablecoin payment.
+- The entire invoice settles to the operator receiver. The displayed net/fee split is accounting; it is not two independently routed protocol transfers.
+
+### Pools, keysend and alerts
+
+**Pools:** each contributor receives a distinct invoice. Contributions must use the pool’s fiat currency; a maximum of 20 contributions is enforced. Aggregate claim checks the target and blocks unresolved unpaid, submitting, cancelling or refund-pending contributions. Eligible invoices are settled sequentially. This is not protocol-atomic: one contribution can settle before another fails. The product must reconcile partial completion rather than promise “all or nothing.”
+
+**Keysend:** invoice-free payments use the operator receiver’s public key and the selected asset. They demonstrate a second real Fiber payment primitive, not a bank payout or a recipient-wallet delivery feature.
+
+**Alerts:** owner-scoped records can be polled in-app. Protected scheduled checks and optional HTTPS webhooks support delivery; webhooks are at-least-once and consumers should deduplicate by alert ID. Setting `CRON_SECRET` alone does not create a scheduler, and no WhatsApp API integration is claimed.
+
+## Judging criteria
+
+The following headings preserve the **nine exact criteria** from the hackathon announcement. Each separates implementation, proof, limitations and the next useful validation.
 
 ### 1. Functional completeness
 
-*Judges look for:* a finished user-facing product with a working end-to-end demo — not a landing page, not a proposal, not mock buttons.
+**Implemented:** server-owned quotes; hold invoice creation; QR/external payment; restricted local payer; claim preview/release; durable status/history/receipt; unpaid cancellation; requests; pools; keysend; rate alerts; node readiness and protected reconciliation.
 
-*Shipped:* the complete loop is implemented and exercised by automated tests against the real application — server-reserved quotes → encrypted hold invoices → wallet/operator payment with receiver-side detection → capability-authorized claim → node-confirmed settlement → durable receipts. Around it: request links, family pools with distinct contribution invoices, keysend tips, persistent alerts with inbox, owned history, and the node-operations page. The hosted deployment serves the demo-mode UI; the live path runs locally on two fnn nodes, exactly as the brief allows.
+**Proof:** [receipt](docs/screenshots/receipt.png), [node screen](docs/screenshots/node.png), [unit tests](test/unit), [browser tests](test/e2e), [successful CI](https://github.com/LSUDOKO/landed-fiber/actions/runs/50359696884) and [reproduction guide](docs/FIBER-LIVE.md).
 
-*Proof:* `pnpm fiber:smoke` executes quote→invoice→(unpaid claim must fail)→pay→settle→clean-receipt and prints `SMOKE OK`. Playwright suite (**12 passed** today) drives desktop *and* mobile viewports through funded-claim, cancellation, pool-funding, alert-hit and keysend flows.
+**Boundary:** public hosting is demo; bank delivery, executed FX, funded RUSD settlement and a licensed commercial flow are not implemented. Pool screenshots prove UI, not a fully settled family pool.
+
+**Next validation:** deploy privately connected funded testnet nodes with remote persistence, then run complete request/pool/recovery journeys and record their evidence on that environment.
 
 ### 2. User flow and experience
 
-*Judges look for:* one understandable job, minimal steps, recoverable errors, a demo that tells a story in two minutes.
+**Implemented:** amount-first sender flow, recipient-target quoting, shareable invoice/request QR, private claim preview, language choices and understandable status/receipt screens.
 
-*Shipped:* a single persona arc (Dubai worker → Lucknow mother) maps 1:1 to the screens. Amount entry works both ways (“You send” / “They get exactly”), the quote locks with a live countdown, payment shows a settlement timer, and every terminal state (settled / expired / cancelled / pending) has plain-language copy in the user’s language. Cancel-before-pay, expiry-refund and *check-status-don’t-resend* guidance are built into the flows, not bolted on.
+**Proof:** [send](docs/screenshots/send.png), [claim](docs/screenshots/claim.png), [request](docs/screenshots/request.png), [receipt](docs/screenshots/receipt.png), desktop/mobile browser coverage.
 
-*Proof:* [`demo-video.mp4`](demo-video.mp4) — the 82-second live recording follows exactly this arc with burned-in step captions.
+**Boundary:** internal golden-path tests do not measure task success for migrants or recipients. Claim-link handling, anxiety during holds and weak-network recovery need external study.
+
+**Next validation:** observe both roles completing one end-to-end task without prompting; measure completion, time, help needed and understanding of “held” versus “settled.”
 
 ### 3. Relevance to Fiber Network and CKB
 
-*Judges look for:* Fiber as the load-bearing rail, used in a way that only makes sense on Fiber.
+**Implemented:** real fnn JSON-RPC, funded CKB channel checks, personalized payment hashes, hold invoice creation, independent payer funding, recipient-authorized preimage release, node reconciliation and invoice-free keysend.
 
-*Shipped:* three distinct Fiber primitives in production paths — **payment channels** (9,000 CKB funded, `ChannelReady`), **conditional hold invoices** (the claim *is* the settlement; the preimage is released only on authorized claim), and **keysend** (invoice-free tips) — plus **asset-aware channel validation** (CKB today, RUSD/xUDT by config with matching-funded-channel checks). Quotes, fees and receipts all derive from channel/node state; remove Fiber and there is no product left.
+**Proof:** [RPC adapter](lib/fiber/client.ts), [service state transitions](lib/fiber/service.ts), [asset checks](lib/fiber/assets.ts), [local node](docs/screenshots/node.png), [receiver Paid / payer Success receipt](docs/screenshots/receipt.png).
 
-*Proof:* [/node](app/node/page.tsx) and `GET /api/fiber/node` read live node identity, channels, balances and `assetMatches`; receipt pages show receiver `Paid` + payer `Success` read back from both nodes.
+**Boundary:** CKB testnet is verified; token whitelist entries are not stablecoin payment evidence. Fiber does not itself supply lawful fiat delivery.
+
+**Next validation:** fund an exact matching stablecoin/xUDT channel, verify decimals and script identity on both nodes, and record real invoice and keysend outcomes in that asset before claiming support.
 
 ### 4. Technical soundness
 
-*Judges look for:* correct money handling under failure: idempotency, expiry, races, secrets, restarts.
+**Implemented:** durable preimage-before-invoice ordering, server-owned financial calculations, upward rounding, compare-and-swap updates, signed owner sessions, encrypted secrets, persistent budgets, idempotency and conservative uncertain-state handling.
 
-*Shipped:* preimages are random, encrypted at rest (`LANDED_SECRET`), and never serialised (receipt-leak assertion in the smoke test). Payment hashes use the CKB hash — blake2b-256 with person `ckb-default-hash` — pinned by unit tests against Python `hashlib`. Amounts are server-owned (client financial overrides rejected, quotes reserved with expiry). Pay/claim/keysend are idempotent with in-flight de-duplication; settlement retries while fnn reports *“still open”* instead of failing; uncertain sends stay `pending` and are never blindly resent. Records are durable (libSQL, atomic revisions) — a paid hold survives app restarts and claims with the same DB + key.
+**Proof:** [architecture invariants](docs/ARCHITECTURE.md), [database](lib/database.ts), [security primitives](lib/security.ts), [transfer arithmetic](lib/domain/transfer.ts), [tests](test/unit), CI type/lint/test/build checks.
 
-*Proof:* `pnpm test` (**84 passed** today) covers rounding, crypto, ownership, terminal-state regressions, live-failure semantics, concurrent sends, pools and alerts; `docs/ARCHITECTURE.md` documents every state transition.
+**Boundary:** one recorded local channel is not multi-hop, high-load, liquidity-stress or disaster-recovery proof. No independent security certification is claimed.
+
+**Next validation:** concurrent and intermittent-RPC fault injection, restored-backup settlement, partial-pool recovery, multi-hop capacity testing and an independent security review.
 
 ### 5. User friendliness
 
-*Judges look for:* a non-expert recipient succeeding without help or a wallet install.
+**Implemented:** familiar money/request vocabulary, recipient-amount entry, QR sharing, English/Hindi/Bahasa claim options and visible testnet/custody explanations. Protocol detail remains inspectable rather than mandatory for every recipient.
 
-*Shipped:* the receiver surface is the product’s centre of gravity — WhatsApp link → localized claim page (EN/हिन्दी/Bahasa) → one tap → settled, with copy-paste code fallback and explicit payout states. Senders see costs in the currency they earn, in ₹/Rp formatted for their locale, with the fee printed before paying and a fee-race comparison against the bank average.
+**Proof:** [claim interface](docs/screenshots/claim.png), [request interface](docs/screenshots/request.png), [send interface](docs/screenshots/send.png).
 
-*Proof:* open the claim link from any send in an incognito window on a phone; switch language; claim. The demo video’s second half is exactly this, unedited.
+**Boundary:** walletless recipient UI still depends on operator custody; screenshots do not prove full accessibility or low-end-device usability.
+
+**Next validation:** assisted-recipient trials, keyboard/screen-reader checks, low-end Android and messaging-link tests, with observed misunderstanding recorded rather than hidden.
 
 ### 6. Market viability
 
-*Judges look for:* a real, sized problem; a defined audience; a revenue line; a credible route to users.
+**Implemented research:** sourced global remittance context, RBI small-transfer cost evidence, a documented proposed corridor, fair competitor comparison, explicitly assumed cohort math and a cost-aware business hypothesis.
 
-*Shipped:* problem and sizing are sourced above (6.36% global-average cost; ~$125B India corridor; friction-pool and capture arithmetic shown). Revenue is the printed 0.75% fee — visible on every quote before money moves. Distribution is designed into the product: request-from-home links recruit senders, pools recruit families, and both travel over WhatsApp where diaspora coordination already happens. Validation status is kept honest and current in [docs/BUSINESS.md](docs/BUSINESS.md) (internal live tests logged; external unaided tests tracked as they complete).
+**Proof:** [problem chart](docs/assets/small-transfer-costs.png), [RBI](https://rbi.org.in/scripts/BS_ViewBulletin.aspx?Id=23260), [World Bank](https://blogs.worldbank.org/en/peoplemove/in-2024--remittance-flows-to-low--and-middle-income-countries-ar), [business plan](docs/BUSINESS.md).
 
-*Proof:* [docs/BUSINESS.md](docs/BUSINESS.md) — audience, unit economics (illustrative $200 example: $12.72 bank vs $1.50 Landed), acquisition loops, evidence levels.
+**Boundary:** no paying-user traction, validated willingness to pay, signed distribution/payout partners or measured positive unit economics. The global market is not Landed’s current SAM.
+
+**Next validation:** corridor-specific all-in cost quotes, permitted customer research, recipient workflow trials and partner feasibility before a money-moving commercial pilot.
 
 ### 7. Documentation quality
 
-*Judges look for:* docs that let them reproduce, verify and judge without asking the author anything.
+**Implemented:** a branded evidence-indexed README, locally rendered diagrams with editable sources, research periods/denominators, technical setup, API map, exact criteria coverage, risk register and gated roadmap.
 
-*Shipped:* this README (criteria-by-criteria evidence), [JUDGES.md](JUDGES.md) five-minute path, [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) (boundaries, state machine, persistence/secrets, assets), [docs/FIBER-LIVE.md](docs/FIBER-LIVE.md) (node setup, wallet/operator payments, timeouts, hosting), [docs/BUSINESS.md](docs/BUSINESS.md), [docs/VIDEO.md](docs/VIDEO.md) shot script, plus `scripts/fiber-setup.sh` and `scripts/fiber-smoke.mjs` that do the setup/proof instead of merely describing it.
+**Proof:** this README; [ARCHITECTURE.md](docs/ARCHITECTURE.md), [BUSINESS.md](docs/BUSINESS.md), [FIBER-LIVE.md](docs/FIBER-LIVE.md), [VIDEO.md](docs/VIDEO.md), source links below.
 
-*Proof:* follow *Check it in five minutes* above — every claim there is a command or a URL.
+**Boundary:** documentation identifies missing production capabilities instead of treating roadmap promises as shipped features. The new longer video remains local until explicitly published.
+
+**Next validation:** an independent fresh-checkout reproduction with authorized testnet nodes and a judged demonstration on the intended deployed environment.
 
 ### 8. Practical usefulness
 
-*Judges look for:* output a real user can use in their real workflow today.
+**Implemented:** recipient requests, shared family goals, amount-oriented quoting and a verifiable held/released payment record address household coordination tasks rather than speculative token trading.
 
-*Shipped:* exact-amount quoting for the three jobs families actually have (fees, medicine, monthly support); request links initiated by the receiver; shared-goal pools for siblings; permanent receipts that settle disputes (“show me the hash” ends arguments); restart-persistent history; server-side alerts when a target rate returns. The receipt format mirrors what a family needs: amount, both node verdicts, fee, and the full timeline.
+**Proof:** actual [request](docs/screenshots/request.png) and [pool](docs/screenshots/pool.png) interfaces, [claim](docs/screenshots/claim.png) and [settled receipt](docs/screenshots/receipt.png); broader cost evidence from RBI.
 
-*Proof:* receipt screenshot above is a real settled transfer (`7c7a4548…`, paid→settled 0.79s) rendered from durable storage.
+**Boundary:** the testnet does not pay school fees or deliver cash. The extra claim step may help trust or may add friction; only user research can resolve that tradeoff.
+
+**Next validation:** compare task completion and status comprehension with participants’ existing workflow; include failures and negative feedback in the results.
 
 ### 9. Potential for further development
 
-*Judges look for:* a credible next year, not a feature dump.
+**Implemented foundation:** isolated RPC adapter, asset-aware channel checks, persistent financial state, owner-scoped APIs, recoverable holds, requests/pools, alerts and automated checks.
 
-*Shipped roadmap:* (1) RUSD mainnet corridor — settlement asset already whitelisted and asset-matching already enforced in code; remaining work is funded token channels + a licensed cash-out partner. (2) Sender-side wallets / in-browser payer nodes (external wallet invoices are already detected automatically). (3) Recurring monthly sends with one-tap approval on the persistent-alerts infra. (4) New corridors by config alone.
+**Proof:** [source architecture](docs/ARCHITECTURE.md), [live configuration](docs/FIBER-LIVE.md), [roadmap gates](#roadmap-and-launch-gates).
 
-*Proof:* [/api/fiber/node](app/api/fiber/node/route.ts) reports asset readiness separately from mode, so “RUSD-ready” is a measured state, not a slide.
+**Boundary:** additional currencies in the quote UI are not new commercially enabled corridors. Regulatory approval, liquidity, payout coverage and operations are substantial work, not configuration-only changes.
 
-## How it uses Fiber
+**Next validation:** hosted testnet reliability first; verified funded token settlement second; lawful payout sandbox and consented users third; corridor expansion only after evidence supports it.
 
-| Step | Call | Why it matters |
-| --- | --- | --- |
-| Reserve quote | server-side `POST /api/fiber/quotes` (15-min reservation, server-owned amounts) | The payable amount can never be edited by the client after the price is shown |
-| Create hold | `new_invoice {amount, currency:"Fibt", expiry, payment_hash}` on the receiver node | Payment hash = CKB hash of a server-held random preimage; the invoice is a locked conditional payment |
-| Pay | wallet `send_payment {invoice}` or authorized operator payer → poll receiver `get_invoice` until `Received` | “Paid” in the UI means the receiver node actually holds the TLC — not that a button was clicked |
-| Claim | capability-checked `POST /api/fiber/claim` → `settle_invoice {payment_hash, payment_preimage}` (retrying while *still open*) | Only an authorized claim releases the preimage; unpaid/cancelled/expired claims are rejected |
-| Confirm | receiver `get_invoice = Paid`, payer `get_payment = Success` (fee shown, preimage revealed to payer) | Both sides agree before the receipt is final — the receipt quotes both verdicts |
-| Keysend tip | `send_payment {target_pubkey, amount, keysend:true}` with idempotency + budgets | Invoice-free instant tips; uncertain attempts persist as pending, never auto-resent |
-| Pool | distinct held invoice per contribution; only `Received/Paid` funds count; recipient-authorized coordinated settlement | Siblings fund one goal; no slice lands alone |
-| Reconcile | scheduled `POST /api/fiber/reconcile` (cron-secret protected) re-reads node evidence into durable records | Holds survive restarts; node truth wins over local optimism |
-| Assets | `udt_cfg_infos` + matching-channel validation (`assetMatches`), decimals/type-script config | CKB today, RUSD/xUDT by configuration — readiness is measured, not asserted |
+## Evidence
 
-### The route, start to finish
+### Evidence levels
 
-Sender reserves quote → receiver node issues hold invoice → payer sends through the funded channel → TLC held on receiver (`Received`) → family claims (capability checked) → preimage settles the hold (`Paid`/`Success`) → persistent receipt reconciles both nodes’ evidence. Unclaimed: invoice expiry refunds by protocol; held-but-unsettled TLCs time out under separate, timestamped rules shown on the receipt.
+| Level | Available evidence | Appropriate claim |
+|---|---|---|
+| Public hosting | Vercel UI and explicit demo node response | A public demo can be explored |
+| Automated implementation checks | Unit/browser suites, type/lint/build and public CI | Covered code paths pass their recorded checks |
+| Local real testnet | Two fnn nodes, funded CKB channel, recorded receiver/payer result | Actual local CKB testnet settlement works |
+| External product validation | Not supplied | No claim of PMF, customer adoption or reduced household friction |
+| Commercial / regulatory | Not supplied | No claim of licensed remittance, delivered fiat or sustainable collected revenue |
 
-### Live evidence (18 Dec 2026, CKB Pudge testnet, fnn v0.10.1 `d9b6bbd`)
+### Actual application screenshots
 
-- **Nodes:** receiver `0270b85f…0434ff`, payer `03dd343c…bc249a`; official testnet bootnodes in config, 4 peers observed.
-- **Channel:** payer→receiver, 9,000 CKB funding (`…AwaitingChannelReady → ChannelReady` in ~1 min), id `0xc3e3f6a11e90a25852e6ec4c24ecc95d0456acdbeeece4f4d967789eff75855f`. Latest read-back: receiver local **141.15 CKB** / payer local **8,758.85 CKB** — sums to the 8,900 capacity and reconciles every settlement + keysend since funding.
-- **Funding:** faucet claims 710867 / 710868 (100,000 CKB each). Addresses: receiver `ckt1qzda0cr…sztauwjr3enswl80vs5d2knw`, payer `ckt1qzda0cr…s50xwsqw3vrnhkmfh9mt7mg5kt47vt2rjrd67ahcs6j8es`.
-- **Settlements observed:** hold invoices `f8648d5c…` (Open→Received→Paid, fee `0x0`), `5ca39a1d…` (full smoke), `7c7a4548…` (current build smoke, 0.79s); keysends `0x717844c2…`, `0x95a2ee13…` (`Success`, fee `0x0`); demo-video send (₹5,000 exact, Hindi claim settled).
-- **Parameters read live:** TLC fee proportional `0x3e8` (1000 millionths), auto-accept ≥100 CKB (`0x2540be400`), RUSD whitelisted with auto-accept 1,000,000,000 base units.
+<table>
+  <tr>
+    <td width="50%"><a href="docs/screenshots/home.png"><img src="docs/screenshots/home.png" alt="Actual Landed brand homepage, not a payment settlement result." width="100%"></a><br><strong>Home</strong> — authentic brand and navigation.</td>
+    <td width="50%"><a href="docs/screenshots/send.png"><img src="docs/screenshots/send.png" alt="Actual sender amount-entry interface with indicative-quote and CKB test-mapping warnings." width="100%"></a><br><strong>Send</strong> — indicative amount-entry flow.</td>
+  </tr>
+  <tr>
+    <td><a href="docs/screenshots/claim.png"><img src="docs/screenshots/claim.png" alt="Claim-code entry with language options and operator-custody warning; not a completed claim." width="100%"></a><br><strong>Claim</strong> — private capability entry and language options.</td>
+    <td><a href="docs/screenshots/request.png"><img src="docs/screenshots/request.png" alt="Actual request amount, purpose and sharing QR interface captured locally." width="100%"></a><br><strong>Request</strong> — amount, purpose and QR sharing.</td>
+  </tr>
+  <tr>
+    <td><a href="docs/screenshots/pool.png"><img src="docs/screenshots/pool.png" alt="School-fee pool creation interface with a non-atomic settlement warning; not a completed funded pool." width="100%"></a><br><strong>Pool</strong> — shared-goal creation, not funded-pool evidence.</td>
+    <td><a href="docs/screenshots/node.png"><img src="docs/screenshots/node.png" alt="Local fnn receiver and payer readiness screen with matching CKB channels." width="100%"></a><br><strong>Node</strong> — local environment, not Vercel live proof.</td>
+  </tr>
+</table>
 
-## Security model
+[![Actual local testnet receipt: 0.10 CKB settled, receiver Paid and separate payer Success. This is not bank payout evidence.](docs/screenshots/receipt.png)](docs/screenshots/receipt.png)
 
-Preimages are generated per invoice, encrypted at rest with `LANDED_SECRET`, and stripped from every API response (the smoke test asserts no secret-shaped fields in receipts). Claim links carry opaque capabilities; previews are resolved server-side — amounts in a client payload are never trusted. Sender sessions are signed and owner-scoped (history, alerts, keysend budgets, pool contributions). Operator-payer spending is authorization-gated and budget-capped, and restricted to development unless an access key is configured. RPC binds loopback only; no keys exist in this repository (`.data/` + `.env.local` are git-ignored, mode 600). Full detail: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+**Recorded payment hash:**
 
-## Live and mocked
-
-| Surface | Live (local nodes) | Hosted demo deployment |
-| --- | --- | --- |
-| Quotes | Live CoinGecko market data, server-reserved | Same |
-| Hold invoice + payment | Real fnn invoice, real channel TLC | Simulated payment, labelled in UI |
-| Claim settlement | Real `settle_invoice`, node-confirmed `Paid` | Simulated settlement, labelled |
-| Keysend | Real keysend, fee `0x0` observed | Simulated, labelled with persisted receipt |
-| Receipts / history / alerts / pools | Durable SQL records | Same code paths on demo data |
-| Fiat cash-out | — | Sandbox-labelled partner roadmap (never presented as connected) |
-
-## Measured results
-
-| Measurement | Result (18 Dec 2026) |
-| --- | --- |
-| Unit tests | **84 passed** (`pnpm test`) |
-| Browser e2e (desktop + mobile) | **12 passed** (`pnpm test:e2e`) |
-| Live smoke (current build) | `7c7a4548…` settled, receiver `Paid` / payer `Success`, **0.79s** paid→settled |
-| Hold-invoice lifecycle | `Open → Received → Paid` observed at RPC level; instant claim correctly returned *“Invoice is still open”* and settled on retry |
-| Negative results | Unpaid claim rejected · cancelled invoice exposes no claim link · invalid request amounts unshareable · receipt secret-leak assertion passes |
-| Keysend | 2 live tips `Success`, fee `0x0`, ~1s |
-| Channel | 9,000 CKB funded → `ChannelReady`; balances reconcile to the shannon after every run above |
-
-## Tests
-
-```bash
-pnpm install --frozen-lockfile
-pnpm setup:local                 # private local config (.env.local + .data/secret, mode 600)
-pnpm test                        # 84 unit tests: money rounding, CKB hash vectors, ownership,
-                                 # terminal-state regressions, live-failure semantics,
-                                 # concurrent sends, pools, alerts, security
-pnpm exec playwright install chromium
-pnpm test:e2e                    # 12 browser tests: funded claim + receipt + durable history,
-                                 # cancel safety, pool funding across sessions, alert inbox hit,
-                                 # keysend persistence — desktop and mobile
-pnpm typecheck && pnpm lint && pnpm build
-pnpm fiber:smoke                 # against a running app: small live payment + clean-receipt proof
+```text
+7c7a45487ca3237a6eaac99d7d4551d969b5134f7552d30ceeaff48b9c3d2837
 ```
 
-## Screens
+The receipt records `0.10 CKB`, receiver `Paid`, payer `Success`, approximately **0.79 seconds from held/paid to settled**, and observed routing fee `0x0` for that local payment. This is one local observation—not an end-to-end sender-to-bank latency benchmark, production SLA or proof that all routes have zero fees. A payment hash identifies the receipt but is not itself an on-chain transaction/explorer proof for an off-chain payment.
 
-<p align="center">
-  <img src="docs/screenshots/home.png" alt="Home: live quote widget with percentile meter" width="49%">
-  <img src="docs/screenshots/request.png" alt="Request from home: exact-amount link, WhatsApp share, keysend tip" width="49%">
-</p>
-<p align="center">
-  <img src="docs/screenshots/pool.png" alt="Family pool: shared goal with contribution progress" width="49%">
-  <img src="docs/screenshots/node.png" alt="Fiber node status: live pubkeys, ChannelReady channel, RUSD whitelist" width="49%">
-</p>
+### Public proof links for submission fields
 
-## Run it yourself
+The public links below point to existing screenshots on the repository’s `main` branch. The rendered architecture and research graphics accompany this README.
 
-**Demo mode (2 minutes, no nodes):**
+- [Home](https://github.com/LSUDOKO/landed-fiber/blob/main/docs/screenshots/home.png)
+- [Send](https://github.com/LSUDOKO/landed-fiber/blob/main/docs/screenshots/send.png)
+- [Claim](https://github.com/LSUDOKO/landed-fiber/blob/main/docs/screenshots/claim.png)
+- [Request](https://github.com/LSUDOKO/landed-fiber/blob/main/docs/screenshots/request.png)
+- [Pool](https://github.com/LSUDOKO/landed-fiber/blob/main/docs/screenshots/pool.png)
+- [Node](https://github.com/LSUDOKO/landed-fiber/blob/main/docs/screenshots/node.png)
+- [Settled receipt](https://github.com/LSUDOKO/landed-fiber/blob/main/docs/screenshots/receipt.png)
+- [Successful CI](https://github.com/LSUDOKO/landed-fiber/actions/runs/50359696884)
+- [Existing public demo video](https://github.com/LSUDOKO/landed-fiber/blob/main/demo-video.mp4) — older asset, **not** the new 3:12 branded video.
+
+### Tests and measurements
+
+Recorded implementation verification on **18 December 2026**:
+
+| Check | Recorded outcome | Interpretation |
+|---|---|---|
+| Unit tests | 84 passing across 16 files | Arithmetic, ownership, state, persistence and related covered paths |
+| Browser tests | 12 passing | Desktop/mobile implemented-flow regression coverage |
+| Type checking / lint / production build | Passed | Code/build checks, not customer validation |
+| Live hold settlement | Passed on local CKB testnet | Invoice → held → claim → receiver Paid |
+| Separate external payer detection | Passed locally | Funding observed independently of the application payer action |
+| Mobile claim | Passed locally | Actual browser claim workflow |
+| Keysend | Passed locally | Invoice-free Fiber payment to operator receiver |
+| Unpaid cancellation | Passed locally | Unpaid cancellation; not a paid-refund claim |
+| Restart recovery | Passed locally | Paid hold recovered with persisted database and stable key |
+| Public GitHub CI | [Success at `ec4bbcb`](https://github.com/LSUDOKO/landed-fiber/actions/runs/50359696884) | Public check and browser-test jobs succeeded |
+
+Some tests use explicit fixtures; those are not production market-data proof. No load-testing claim, independent penetration-test result, external user cohort or “all edge cases solved” claim is made.
+
+## Business model and go-to-market
+
+### Product-market-fit hypothesis
+
+A prospective customer is a sender abroad who repeatedly supports family; the beneficiary is a recipient who needs a simple amount/request/status interface. Employers, migrant associations, community organizations and licensed remittance/payout operators are possible distribution or operating partners—not claimed partners.
+
+The hypothesis is that recipient-led requests and understandable conditional payment states produce repeat usefulness. Success should be measured by completed tasks, comprehension, repeat use and support burden, not by invoice count alone.
+
+### Revenue and unit economics
+
+The prototype uses a **75-basis-point / 0.75% allocation** in its quote arithmetic:
+
+```text
+fee_cents = ceil(gross_cents × 75 / 10,000)
+modeled_net = gross - fee
+```
+
+That is not a separate collected revenue stream or proof of a viable all-in fee. The full invoice goes to the operator receiver; no independent fee leg is routed to another node.
+
+| Hypothetical scenario | Arithmetic | Honest interpretation |
+|---|---|---|
+| 100 active families, $200 monthly | $240,000 annualized transfer flow | Planning illustration, not observed volume |
+| Hypothetical collected 0.75% fee | `$240,000 × 0.0075 = $1,800/year` | Gross revenue before every operating cost, **if** the fee is collected lawfully |
+| 1,000-family equivalent | $2.4m flow / $18,000 gross at 0.75% | Sensitivity illustration, not a forecast |
+
+This small-cohort arithmetic shows why “a large market” is not enough. Funding/FX/payout costs, liquidity capital, rebalancing, node/storage infrastructure, compliance, fraud, customer support and partner economics can consume or exceed the fee.
+
+Possible future models include a transparent transfer charge through a lawful operating arrangement or a coordination/infrastructure service sold to a licensed partner. Neither pricing model is validated. Recipients should not discover surprise claim fees after the sender pays.
+
+### Validation plan
+
+| Experiment | Who / scope | Measure | Stop or revise when |
+|---|---|---|---|
+| Discovery | Consented senders and recipients in the proposed corridor | Frequency, existing method, real pain and cost receipts | Problems are infrequent or adequately solved already |
+| Prototype task study | Both roles; no unauthorized real-money transfer | Completion, time, confusion and claim-secret handling | Holding/claiming adds more friction than it removes |
+| Cost / operations study | Actual lawful funding and payout quotes | All-in cost, liquidity need, failure handling and margin | Sustainable delivered economics cannot be achieved |
+| Permitted pilot | Small recruited cohort after legal/operational gates | Repeat use, delivery, support, refund outcomes | Delivery reliability or customer protection falls short |
+
+No invented interview quotes, signup counts, letters of intent, waitlist, retention or partnerships are included. The author’s earlier family-trial initiative has no documented outcome used as traction here.
+
+### Go-to-market sequence
+
+1. Research sender/recipient needs and compare the workflow against current alternatives.
+2. Demonstrate the testnet prototype with explicit consent and no promises of fiat delivery.
+3. Establish a lawful operator/partner arrangement and a payout sandbox; verify all-in costs.
+4. Recruit a small permitted cohort through one concentrated channel, with human support and clear eligibility.
+5. Publish observed outcomes, including failed transfers and negative feedback, before expansion.
+
+The first distribution test should be small enough to support properly. Buying broad advertising before solving custody, payout and economics would create risk rather than defensibility. More detail: [BUSINESS.md](docs/BUSINESS.md).
+
+## Security, custody and regulation
+
+### Implemented controls
+
+| Risk | Current control | Remaining exposure |
+|---|---|---|
+| Client amount tampering | Server-owned quotes and recomputation | External market-reference quality and future FX execution risk |
+| Unauthorized mutation / cross-owner access | Signed HttpOnly/SameSite sender cookie, ownership checks, same-origin/JSON rules and `x-landed-write: 1` | Device/session compromise and production operational hardening |
+| Claim-secret exposure | High-entropy private capability, hashed validation, constant-time comparison, encrypted recovery value | Anyone possessing a valid capability may authorize claim; sharing must remain private |
+| Preimage / storage disclosure | AES-256-GCM encryption, sanitized public records | Operator/runtime compromise; DB and key need secure access and joint backup |
+| Duplicate / excessive payer sends | Authorization, per-send and persistent daily budgets, reserved states | Uncertain outcomes require reconciliation; shared operator liquidity remains a risk |
+| Concurrent state overwrite | Parameterized SQL and revision compare-and-swap | Multi-service operations still need stress/failure testing |
+| Node / webhook exposure | Server-only RPC, optional bearer auth; configured HTTPS webhook | Private network setup, token management and webhook consumer deduplication are operator duties |
+| False settlement/refund display | Receiver/payer reconciliation; no timer-only paid refund | Unknown external-wallet payer evidence and timeout races |
+
+The implementation is **not independently security-certified**. Automated tests and these controls are not a substitute for a security audit.
+
+### Custody and consumer protection
+
+The operator controls the receiver node and application-held preimages. The recipient’s capability authorizes release **to that operator receiver**. That architecture must be disclosed clearly; it is not end-user non-custodial delivery.
+
+Before production, customers need a lawful service agreement, clear exchange and fee disclosures, support/escalation, error recovery, payout confirmation, safeguarding/custody arrangements and an honest refund policy. “Receiver Paid” must never be presented as “your bank was credited.”
+
+### Regulatory prerequisites
+
+- **India:** cross-border remittance and payout arrangements require specialist review under applicable FEMA, payment-system, AML and authorized-bank/agent frameworks. [RBI’s RDA/MTSS FAQ](https://www.rbi.org.in/commonman/english/scripts/FAQs.aspx?Id=1692) describes authorized arrangements; it is dated 2017 and is not a blanket crypto authorization or a current-limit checklist.
+- **VDA activity:** where activities fall within notified virtual-digital-asset service-provider obligations, FIU registration and applicable AML/CFT controls must be assessed. [FIU’s January 2026 guidance](https://fiuindia.gov.in/pdfs/downloads/VDA08012026.pdf) does not itself grant permission for cross-border FX or bank payout.
+- **UAE:** [CBUAE licensing](https://centralbank.ae/en/licensing/) identifies regulated remittance/payment activities and payment-token issuance, conversion, custody and transfer categories. Whether Landed’s proposed role needs authorization must be determined for the actual operating model.
+- **Data:** minimize recipient data, protect claim secrets and logs, define retention and deletion, and review cross-border personal-data obligations.
+
+No license, legal opinion, KYC/AML integration, sanctions-screening system, licensed payout partnership or regulatory sandbox acceptance is claimed. This section identifies launch gates; it is not legal advice.
+
+### Principal risk register
+
+1. **Liquidity:** insufficient matching channel capacity can stop payment creation or operator funding.
+2. **Custody/key loss:** a lost or compromised encryption key can threaten recoverability and privacy.
+3. **Asset mismatch:** wrong script/decimals can invalidate the intended stablecoin channel or amount.
+4. **Uncertain payment:** a failed transport response can occur after a real send; blind retries risk duplicates.
+5. **Partial pool settlement:** application-level sequencing is not atomic.
+6. **Timeout ambiguity:** unknown held-TLC deadline or external payer evidence prevents confident refund timing.
+7. **Commercial delivery:** Fiber settlement is not fiat conversion or bank delivery.
+8. **Adoption/economics:** existing providers may solve the need better or more cheaply after all costs.
+
+## Roadmap and launch gates
+
+| Stage | Required work | Evidence needed to advance |
+|---|---|---|
+| 1. Hosted testnet reliability | Remote libSQL, stable key, private node connectivity, provisioned scheduler, monitoring and backup recovery | Live hosted readiness plus reproducible invoice/claim/restart/partial-pool outcomes |
+| 2. Verified token settlement | Fund exact matching asset channels, confirm decimals/scripts, test invoice and keysend | Real token receiver/payer evidence, not a whitelist screenshot |
+| 3. Lawful delivery feasibility | Legal role, licensed arrangement, funding/FX/payout sandbox, cost and refund design | Written operating feasibility and sandbox delivery evidence |
+| 4. Consented product validation | Sender/recipient research, low-end-device tests, task comparison and support | Observed completion/comprehension, negative feedback and repeat-use evidence |
+| 5. Small permitted pilot | Recruited cohort, eligibility, support, safeguarding and failure handling | Reliable delivered outcomes and viable all-in unit economics |
+| 6. Expansion | More corridors, recurring requests, distribution and liquidity operations | Each new corridor satisfies its own legal, asset, payout and reliability gates |
+
+These are development stages, not promised dates. The earlier-prototype eligibility/reuse question remains for the author to resolve with the organizers; technical completeness does not settle that submission question.
+
+## Run and verify locally
+
+### Prerequisites
+
+- A supported Node.js runtime; the recorded verification used Node `22.22.2`.
+- pnpm `11.11.0` as pinned in `package.json`.
+- For live settlement: your own authorized fnn `0.10.1` testnet receiver and independent payer, with enabled funded matching CKB channels.
+- Read [FIBER-LIVE.md](docs/FIBER-LIVE.md) before moving testnet funds.
+
+### Demo mode: safe UI exploration
 
 ```bash
-pnpm install --frozen-lockfile
+pnpm install
 pnpm setup:local
-pnpm dev            # http://localhost:3000 — simulated payment, labelled in the UI
-pnpm fiber:smoke    # optional: end-to-end proof on the demo deployment
+FIBER_MODE=demo pnpm dev
 ```
 
-**Live testnet (two fnn v0.10.1 nodes):** follow [docs/FIBER-LIVE.md](docs/FIBER-LIVE.md) — install fnn, generate node keys locally, fund from the Pudge faucet, connect payer→receiver, open a channel, then:
+`setup:local` preserves existing environment files and an existing encryption key. Demo mode simulates settlement; it must not be used as real Fiber proof.
+
+### Live local testnet
+
+Configure `.env.local` using the safe template [.env.example](.env.example):
+
+```dotenv
+FIBER_MODE=live
+FIBER_RPC_URL=http://127.0.0.1:8227
+FIBER_PAYER_RPC_URL=http://127.0.0.1:8237
+FIBER_ASSET=CKB
+LIBSQL_URL=file:.data/landed.db
+```
+
+Keep the generated local key stable, or configure a securely generated `LANDED_SECRET` containing exactly 64 hexadecimal characters. Do not commit real environment files, `.data`, node keys, payer access keys or claim capabilities.
 
 ```bash
-FIBER_MODE=live FIBER_RPC_URL=http://127.0.0.1:8227 \
-FIBER_PAYER_RPC_URL=http://127.0.0.1:8237 pnpm start
-curl -s localhost:3000/api/fiber/node   # readiness, channels, asset match
+pnpm dev
 ```
 
-Key settings (full list in `.env.example`): `FIBER_MODE`, `FIBER_RPC_URL`, `FIBER_PAYER_RPC_URL`, `FIBER_ASSET` + decimals/type-script for xUDT, `LANDED_SECRET`, `LIBSQL_URL`, `FIBER_PAYER_ACCESS_KEY` + budgets, `CRON_SECRET`, `ALERT_WEBHOOK_URL`.
+Inspect `/api/fiber/node` on the running server. Check receiver/payer asset readiness and actual amount capacity, not just `ready`. Then, only against your authorized local **testnet**:
 
-## Repository
+```bash
+BASE_URL=http://localhost:3000 SMOKE_USD=0.10 pnpm fiber:smoke
+```
 
-- `app/` — pages and API routes (quotes, invoices, claim, pools, keysend, alerts, reconcile, node)
-- `components/` — SendFlow, ClaimFlow, RequestFlow, PoolFlow, KeysendTip, Receipt, FeeRace, node status
-- `lib/fiber/` — fnn RPC client, asset handling, service layer, durable store, CKB hash
-- `lib/` — quotes, security/sessions, database (libSQL), alerts, corridors
-- `scripts/` — `setup-local.mjs`, `fiber-setup.sh`, `fiber-smoke.mjs`, `fiber-addresses.mjs`
-- `test/` — 84 unit tests + Playwright e2e (desktop/mobile)
-- `docs/` — [Architecture](docs/ARCHITECTURE.md) · [Business](docs/BUSINESS.md) · [Fiber Live](docs/FIBER-LIVE.md) · [Video script](docs/VIDEO.md)
-- [JUDGES.md](JUDGES.md) — five-minute judge path · [`demo-video.mp4`](demo-video.mp4) — live recording
+This command moves `0.10 CKB` under the explicit test mapping. Do not run it on an unauthorized or mainnet payer. An external payer can instead pay the generated invoice directly; its own wallet may be the only available payer/refund evidence.
 
-## Lineage
+### Verification commands
 
-CoinGecko quote foundations are adapted from the author’s own earlier open-source remittance prototype ([LSUDOKO/landed](https://github.com/LSUDOKO/landed), MIT). The Fiber core — encrypted hold invoices, capability claims, durable receipts, pools, keysend, alerts, node operations and the full test suite — was built new for this hackathon in December 2026. License: MIT (`LICENSE`).
+```bash
+pnpm typecheck
+pnpm lint
+pnpm test
+pnpm exec playwright install chromium
+pnpm test:e2e
+pnpm build
+```
+
+Run these for new code changes; the outcomes listed above are the recorded implementation checks, not implied fresh runs after every documentation edit.
+
+### Configuration reference
+
+| Variable | Purpose / requirement |
+|---|---|
+| `FIBER_MODE` | Explicit `demo` or `live`; live errors fail closed |
+| `FIBER_RPC_URL` | Private receiver-node RPC URL |
+| `FIBER_PAYER_RPC_URL` | Separate optional operator-payer RPC; never silently reuse receiver |
+| `FIBER_RPC_TOKEN` | Optional server-side RPC bearer token |
+| `FIBER_ASSET` | `CKB` or a correctly configured token symbol |
+| `FIBER_ASSET_DECIMALS` / `FIBER_ASSET_TYPE_SCRIPT` | Required actual token decimals and exact script for non-CKB assets |
+| `LIBSQL_URL` / `LIBSQL_AUTH_TOKEN` | Durable storage; hosted Vercel requires remote libSQL rather than local files |
+| `LANDED_SECRET` | Stable 32-byte encryption/session key encoded as 64 hex characters; required explicitly in production |
+| `FIBER_PAYER_ACCESS_KEY` | Server-side operator authorization; never place in browser storage or a URL |
+| `FIBER_PAYER_MAX_USD` / `FIBER_PAYER_DAILY_USD` | Per-send and daily budget configuration; code defaults are $50 and $200 respectively |
+| `CRON_SECRET` | Protects reconciliation/alert jobs; does **not** provision scheduling |
+| `ALERT_WEBHOOK_URL` / `ALERT_WEBHOOK_TOKEN` | Optional HTTPS at-least-once alert delivery |
+| `COINGECKO_API_KEY` | Optional market-data API credential |
+| `NEXT_PUBLIC_SITE_URL` / `NEXT_PUBLIC_FIBER_NETWORK` | Public site/network metadata; not secret storage |
+
+Vercel cannot reach a developer’s loopback `127.0.0.1` nodes. Configure private reachable node infrastructure, authenticated RPC, remote libSQL and the stable key before calling a hosted environment live. An overall receiver/storage readiness result does not guarantee payer spend capacity, scheduler provisioning, stablecoin liquidity or fiat payout.
+
+Protected scheduled jobs use **GET** `/api/fiber/reconcile` and **GET** `/api/alerts/check`, with `Authorization: Bearer <CRON_SECRET>`. Provision the scheduler separately and protect that header.
+
+## API reference
+
+Financial mutations require same-origin JSON and `x-landed-write: 1`; sender actions are owner-scoped. Private recipient claims use capability validation. Operator payer and cron operations have additional authorization. Do not publish real capabilities or payer/cron headers in examples.
+
+| Method | Route | Purpose |
+|---|---|---|
+| GET | `/api/quote` | Indicative market quote |
+| GET | `/api/corridors` | Supported quote corridors |
+| GET | `/api/rate-at` | Rate-reference lookup |
+| POST | `/api/fiber/quotes` | Create owned server-computed quote |
+| GET | `/api/fiber/session` | Sender session information |
+| POST | `/api/fiber/invoices` | Create / reuse invoice from owned quote |
+| GET | `/api/fiber/invoices/[paymentHash]` | Reconcile and return permitted invoice view |
+| POST | `/api/fiber/invoices/pay` | Authorized owner/operator payment |
+| POST | `/api/fiber/invoices/cancel` | Eligible unpaid cancellation |
+| POST | `/api/fiber/claim/preview` | Capability-based recipient preview |
+| POST | `/api/fiber/claim` | Capability-authorized settlement |
+| GET | `/api/fiber/history` | Owner invoice history |
+| GET | `/api/fiber/node` | Mode, node, asset and persistence readiness |
+| GET / POST | `/api/fiber/keysend` | Owner results / authorized invoice-free payment |
+| GET / POST | `/api/fiber/pools` | Pool view / creation |
+| POST | `/api/fiber/pools/contribute` | Owned-quote contribution |
+| POST | `/api/fiber/pools/claim` | Aggregate capability-authorized claim |
+| GET | `/api/fiber/reconcile` | Protected scheduled reconciliation |
+| GET / POST / DELETE | `/api/alerts` | Owner alert management |
+| POST | `/api/alerts/poll` | Owner-triggered alert check |
+| GET | `/api/alerts/check` | Protected scheduled alert check |
+| GET | `/api/history` | Earlier quote-history endpoint |
+
+Source of truth: [route implementations](app/api), [API guards](lib/api.ts) and [Fiber service](lib/fiber/service.ts).
+
+## Submission field coverage
+
+This maps the **15 quest topics** to the relevant evidence. It is not a substitute for the author’s own reviewed responses; the quest explicitly asks applicants not to submit unedited AI-generated answers.
+
+| # | Topic | Where to find it / what the author must supply |
+|---:|---|---|
+| 1 | Team update | Supply actual current team information; use N/A where the form requires it for a solo team |
+| 2 | Team name | Landed is the project brand; do not invent a registered team or additional members |
+| 3 | Project overview | [At a glance](#at-a-glance), [product](#product-and-user-journeys) |
+| 4 | Problem / pain point | [Broader problem](#the-broader-problem), RBI chart and primary source |
+| 5 | Value proposition | Recipient coordination, conditional state and receipt; [competition](#competition-and-differentiation) |
+| 6 | Target audience | Proposed UAE–India beachhead and both household roles; [market](#market-research-and-opportunity) |
+| 7 | Market research / size | Dated global figures, corridor arithmetic and explicit assumptions |
+| 8 | Competition / differentiation | Fair primary-source matrix; no exclusive “first/cheapest” claim |
+| 9 | Product-market fit | [Hypothesis and validation plan](#business-model-and-go-to-market), not claimed PMF |
+| 10 | Validation / traction | [Evidence levels](#evidence), recorded technical results; no invented external traction |
+| 11 | UX / onboarding / GTM | Role journeys, language support, usability gaps and staged distribution |
+| 12 | Revenue / sustainability | 0.75% accounting distinction, cohort arithmetic and all-in cost constraints |
+| 13 | Fiber / system design | Rendered [architecture](#architecture), real RPC methods and custody boundary |
+| 14 | Technical implementation / roadmap | Source links, persistence/recovery, test results and launch gates |
+| 15 | Security / regulation / risks | [Controls, custody, regulatory prerequisites and risk register](#security-custody-and-regulation) |
+
+## Repository and media
+
+| Path | Purpose |
+|---|---|
+| [`app/`](app) | Pages and API routes |
+| [`components/`](components) | Family-facing and site interfaces |
+| [`lib/fiber/`](lib/fiber) | RPC, assets, hold service, pools, persistence and related Fiber logic |
+| [`lib/quotes.ts`](lib/quotes.ts) / [`lib/domain/transfer.ts`](lib/domain/transfer.ts) | Indicative quotes and amount/fee arithmetic |
+| [`lib/database.ts`](lib/database.ts) / [`lib/security.ts`](lib/security.ts) / [`lib/api.ts`](lib/api.ts) | Durable state, secrets and API guards |
+| [`test/unit/`](test/unit) / [`test/e2e/`](test/e2e) | Automated checks |
+| [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | Detailed implementation invariants and trust boundaries |
+| [`docs/BUSINESS.md`](docs/BUSINESS.md) | Research, market assumptions, validation and economics |
+| [`docs/FIBER-LIVE.md`](docs/FIBER-LIVE.md) | Live-node setup and operations |
+| [`docs/VIDEO.md`](docs/VIDEO.md) | Demonstration guidance |
+| [`docs/screenshots/`](docs/screenshots) | Actual captured application evidence plus labeled scenario illustration |
+| [`docs/assets/`](docs/assets) | New rendered diagrams/charts and self-contained editable SVGs |
+| [`public/brand/banner.svg`](public/brand/banner.svg) | Brand-native banner source; README uses its PNG render |
+| [`scripts/render-readme-assets.mjs`](scripts/render-readme-assets.mjs) | Local Playwright graphic regeneration; no paid rendering service |
+
+**New final branded video:** `video/out/Landed-Fiber-Final.mp4` — 3:12, 1920×1080, 30fps; subtitles at `video/out/Landed-Fiber-Final.srt`. These are local files, not a verified public video URL. The existing [public `demo-video.mp4`](https://github.com/LSUDOKO/landed-fiber/blob/main/demo-video.mp4) is an older, different asset and remains unchanged.
+
+The graphics use the authentic existing wordmark and black/ivory Landed theme. PNGs render reliably in GitHub Markdown; SVGs retain editable shapes/text and embedded resources. Regenerate locally with `node scripts/render-readme-assets.mjs` after installing Playwright Chromium. Existing local video fonts are embedded when available; otherwise the renderer uses portable fallback fonts. Published graphics need no remote font or image service.
+
+### License, lineage and disclosure
+
+Landed began as the author’s MIT-licensed remittance quote-engine prototype. This project adds the Fiber remittance/coordination layer and subsequent deep integration. That lineage is disclosed rather than presented as wholly new work. The author must independently resolve any eligibility/reuse question with the organizers.
+
+AI-assisted research, engineering, graphics and narration are not customer evidence. The family illustration is generated; application screenshots and described local settlement results come from the actual application. Review and edit submission prose personally, and preserve all demo/testnet/commercial distinctions.
+
+## Sources
+
+### Market and problem evidence
+
+1. **World Bank, 2024 remittance estimates:** worldwide $905bn, LMIC $685bn, India $129bn. [Article](https://blogs.worldbank.org/en/peoplemove/in-2024--remittance-flows-to-low--and-middle-income-countries-ar). Historical estimates, overlapping scopes.
+2. **RBI, Changing Dynamics of India’s Remittances, 19 March 2025:** sixth survey covering 2023–24, amount brackets, costs, source countries and digital MTO share. [Article](https://rbi.org.in/scripts/BS_ViewBulletin.aspx?Id=23260) · [PDF](https://rbidocs.rbi.org.in/rdocs/Bulletin/PDFs/03AR190320254C8A48EE0679434B89E59CB5D5CDA361.PDF) · [Original cost chart](https://www.rbi.org.in/scripts/images/03AR19032025_7.jpg) · [Digital-mode chart](https://www.rbi.org.in/scripts/images/03AR19032025_8.jpg).
+3. **World Bank Remittance Prices Worldwide, Issue 54, Q3 2025:** global $200-transfer cost benchmark 6.36%. [Report](https://remittanceprices.worldbank.org/sites/default/files/2026-04/RPW_main_report_and_annex_Q325.pdf). The benchmark was verified through the public search index; direct report retrieval was restricted during research, so no unseen annex/provider data is asserted.
+4. **United Nations SDG 10.c:** reduce migrant-remittance transaction costs below 3% and eliminate corridors above 5% by 2030. [Goal 10](https://sdgs.un.org/goals/goal10).
+
+### Competitor product sources
+
+5. [Wise — US to India](https://wise.com/us/send-money/send-money-to-india). This specific source does not verify UAE outbound availability.
+6. [Remitly — UAE to India](https://www.remitly.com/ae/en/money-transfer/send-money-to-india).
+7. [LuLu Money](https://www.lulumoney.com/).
+
+### Technical and regulatory references
+
+8. [Fiber upstream repository](https://github.com/nervosnetwork/fiber), [RPC documentation](https://github.com/nervosnetwork/fiber/blob/develop/crates/fiber-lib/src/rpc/README.md), [invoice specification](https://github.com/nervosnetwork/fiber/blob/develop/docs/specs/payment-invoice.md).
+9. [RBI — RDA/MTSS FAQ](https://www.rbi.org.in/commonman/english/scripts/FAQs.aspx?Id=1692). Historical FAQ; consult current requirements for the actual operating model.
+10. [FIU-India — January 2026 VDA guidance](https://fiuindia.gov.in/pdfs/downloads/VDA08012026.pdf). Registration/AML obligations are distinct from permission for cross-border FX or payout.
+11. [CBUAE — Licensing](https://centralbank.ae/en/licensing/). Authorizations depend on the regulated activity and operating role.
+
+Research figures are attributed by publication/survey period. Missing production capabilities and unvalidated assumptions are stated where they matter, rather than hidden behind a large-market headline.
