@@ -1,75 +1,13 @@
 "use client";
 import { useState } from "react";
-import useSWR from "swr";
-import { fetcher, type HistoryResponse } from "@/lib/api-types";
-import { saveAlerts, useAlerts } from "@/lib/alerts";
-import { daysAtOrAbove } from "@/lib/domain/alerts";
+import { useAlertData } from "@/lib/alerts";
+import { writeJson } from "@/lib/fiber/browser";
 import { formatFiat } from "@/lib/domain/money";
-
-/** "Not a good day? Tell me when it is." Sets a rate alert for one currency, from the live best rate. */
 export function RateAlertPanel({ fiat, locale, bestRate, venue }: { fiat: string; locale: string; bestRate: number; venue: string }) {
-  const alerts = useAlerts();
-  const mine = alerts.filter((a) => a.fiat === fiat);
-  const [input, setInput] = useState("");
-  const suggested = Math.ceil(bestRate * 1.005);
-  const target = input === "" ? suggested : Number(input);
-  const { data: hist } = useSWR<HistoryResponse>(`/api/history?fiat=${fiat}&rate=${bestRate.toFixed(4)}`, fetcher, {
-    revalidateOnFocus: false,
-  });
-  const reach = hist && Number.isFinite(target) ? daysAtOrAbove(hist.prices, target) : null;
-  const fmt = (v: number) => formatFiat(v, fiat, locale);
-
-  async function add() {
-    if (!Number.isFinite(target) || target <= 0) return;
-    saveAlerts([...alerts, { id: crypto.randomUUID(), fiat, target, createdAt: Date.now() }]);
-    setInput("");
-    if ("Notification" in window && Notification.permission === "default") {
-      await Notification.requestPermission().catch(() => "denied");
-    }
-  }
-
-  return (
-    <section className="panel stack" aria-labelledby="alert">
-      <h2 id="alert">Not a good day? Get told when it is</h2>
-      <p className="small muted">
-        Right now the best rate you can reach is {fmt(bestRate)} per dollar at {venue}.
-      </p>
-      <div>
-        <label htmlFor="alert-target">Tell me when one dollar gets at least</label>
-        <input
-          id="alert-target"
-          inputMode="numeric"
-          value={input}
-          placeholder={String(suggested)}
-          onChange={(e) => setInput(e.target.value.replace(/[^\d.]/g, ""))}
-        />
-      </div>
-      {reach && reach.total > 0 ? (
-        <p className="small muted">
-          {fmt(target)} or more was reached on {reach.days} of the last {reach.total} days (CoinGecko daily prices).
-        </p>
-      ) : null}
-      <button className="btn secondary wide" onClick={add} disabled={!Number.isFinite(target) || target <= 0}>
-        Set rate alert
-      </button>
-      {mine.length ? (
-        <ul className="alerts">
-          {mine.map((a) => (
-            <li key={a.id} className="row small">
-              <span>
-                {fmt(a.target)} per dollar{a.hit ? `: reached ${fmt(a.hit.rate)} at ${a.hit.venue}` : ", waiting"}
-              </span>
-              <button className="linkish" onClick={() => saveAlerts(alerts.filter((x) => x.id !== a.id))}>
-                Remove
-              </button>
-            </li>
-          ))}
-        </ul>
-      ) : null}
-      <p className="small muted">
-        Landed checks your alerts every minute while any Landed page is open in this browser, and shows a banner (plus a
-        notification, if you allow it) when one is reached.
-      </p>
-    </section>
-  );
+  const { data, mutate, error: loadError } = useAlertData();
+  const [input, setInput] = useState(""); const [busy, setBusy] = useState(false); const [error, setError] = useState("");
+  const suggested = Math.ceil(bestRate * 1.005); const target = input ? Number(input) : suggested;
+  const fmt = (value: number) => formatFiat(value, fiat, locale);
+  async function action(url: string, value: unknown, method = "POST") { setBusy(true); setError(""); try { await writeJson(url, value, method); await mutate(); } catch (e) { setError(e instanceof Error ? e.message : "Alert action failed."); } finally { setBusy(false); } }
+  return <section className="panel stack" aria-labelledby="alert"><h2 id="alert">Get told when the rate improves</h2><p className="small muted">Indicative rate: {fmt(bestRate)} per dollar at {venue}.</p><label htmlFor="alert-target">Tell me when one dollar gets at least</label><input id="alert-target" inputMode="decimal" value={input} placeholder={String(suggested)} onChange={event => setInput(event.target.value)} />{(error || loadError) && <p className="notice danger" role="alert">{error || loadError?.message}</p>}<button className="btn secondary wide" disabled={busy || !Number.isFinite(target) || target <= 0} onClick={() => action("/api/alerts", { fiat, target })}>Set persistent rate alert</button><ul className="alerts">{data?.alerts.filter(alert => alert.fiat === fiat).map(alert => <li key={alert.id} className="row small"><span>{fmt(alert.target)} per dollar · {alert.hit ? `Reached ${fmt(alert.hit.rate)} at ${alert.hit.venue}` : "Waiting"}</span><button className="linkish" disabled={busy} onClick={() => action("/api/alerts", { id: alert.id }, "DELETE")}>Remove</button></li>)}</ul><p className="small muted">Alerts are stored on the server. {data?.scheduled ? "A cron credential is configured; the operator must schedule the protected check endpoint for background delivery." : "Background scheduling is not configured; checks run while the application is open or when you check manually."} Hits remain in your inbox; external webhook delivery is optional.</p><button className="linkish" disabled={busy} onClick={() => action("/api/alerts/poll", {})}>Check alerts now</button></section>;
 }
