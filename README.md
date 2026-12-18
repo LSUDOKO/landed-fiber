@@ -32,6 +32,8 @@ Landed attacks the verifiable part of this problem head-on: **show the exact lan
 
 **Ravi (Dubai)** types the exact rupees his mother needs. Landed reserves a server-side quote (15 minutes), converts AED→USD→INR with upward rounding after the printed 0.75% fee, and creates a **hold invoice** on the receiver Fiber node. He pays the invoice — from his own wallet by QR/invoice string, or via the operator test payer in local dev. The TLC is held (`Received`) until **Amma (Lucknow)** opens the WhatsApp claim link — Hindi or Bahasa page, no wallet, no app, no seed phrase — and claims. Settlement releases only then (`Paid`), and a persistent receipt records the timeline forever. Unpaid invoices expire; held payments that never settle time out distinctly; nothing is ever silently re-sent.
 
+<p align="center"><img src="docs/screenshots/family-scenario.jpg" alt="Ravi in Dubai sending, Amma in Lucknow claiming — the two phones Landed connects" width="100%"></p>
+
 ## Judging criteria — evidence map
 
 *Each row: what judges scan for → the shipped evidence → how to verify in under a minute.*
