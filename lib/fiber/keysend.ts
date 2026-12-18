@@ -28,14 +28,17 @@ export async function sendTip(owner: string, amount: string, key: string, req: R
   let tip: Tip = { id, owner, status: "Submitting", amountCents: cents, paymentHash: null, fee: null, mode: fiberLive ? "live" : "demo", asset: asset.symbol, createdAt: Date.now(), secs: null };
   try { await insertRecord("tip", tip); } catch {
     const existing = await readRecord<Tip>(id, "tip");
-    if (existing) return refreshTip(existing);
+    if (existing) {
+      if (existing.amountCents !== cents) throw new ApiError("This payment key was used for a different amount.", 409);
+      return refreshTip(existing);
+    }
     throw new ApiError("Could not reserve payment.", 503);
   }
   if (!fiberLive) return changeRecord<Tip>(id, "tip", current => ({ ...current, status: "SimulatedSuccess", secs: 0 }));
   try {
     const receiver = await fiberReceiver()!.nodeInfo();
     const target = String(receiver.pubkey ?? "");
-    if (!/^0x?[a-f\d]{66}$/i.test(target) && !/^[a-f\d]{66}$/i.test(target)) throw new Error("Missing receiver pubkey.");
+    if (!/^(?:0x)?(?:02|03)[a-f\d]{64}$/i.test(target)) throw new Error("Missing receiver pubkey.");
     const sent = await fiberPayer()!.sendKeysend(target, assetUnits(cents, asset), asset);
     tip = await changeRecord<Tip>(id, "tip", current => ({ ...current, paymentHash: sent.payment_hash ?? null, status: sent.status ?? "Inflight" }));
   } catch { return changeRecord<Tip>(id, "tip", current => ({ ...current, status: "Unknown" })); }
