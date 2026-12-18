@@ -1,162 +1,46 @@
+import "server-only";
 import { randomBytes } from "node:crypto";
 import { ckbHash, toHex } from "./ckbHash";
+import { insertRecord, readRecord, changeRecord, listRecords } from "@/lib/database";
+import { capability, decrypt, digest, encrypt, sameSecret } from "@/lib/security";
+import { ApiError } from "@/lib/api";
 
-/**
- * Hold-invoice records for Landed transfers.
- *
- * The receiver holds a Fiber invoice keyed by payment_hash. The preimage is
- * generated here, kept server-side only, and used to settle the invoice when
- * the receiver claims. Until settlement the funds stay locked in the hold
- * invoice; at expiry the record is refundable.
- *
- * Storage is an in-memory map for the hackathon demo (single-process fnn
- * setup). The claim code carries the public payload (amounts + hash), so a
- * claim still works after a server restart in demo mode; in live mode the
- * invoice must exist on the receiver node.
- */
-export type InvoiceStatus = "held" | "paid" | "settled" | "expired" | "refunded";
-
+export type InvoiceStatus = "created" | "submitting" | "cancelling" | "paid" | "settling" | "settled" | "cancelled" | "expired" | "refund_pending" | "refunded" | "failed";
 export type InvoiceRecord = {
-  paymentHash: string;
-  preimage: string; // server-only secret, never serialised to the client
-  invoice: string | null; // live fnn invoice string, when available
-  mode: "live" | "demo";
-  fiat: string;
-  /** Sender's total debit in USD value (includes Landed's 0.75% fee). */
-  usdAmount: number;
-  /** Exact fiat the receiver gets at claim. */
-  fiatAmount: number;
-  rate: number;
-  senderCurrency: string;
-  kind: "send" | "request" | "pool";
-  note: string | null;
-  status: InvoiceStatus;
-  createdAt: number;
-  expiresAt: number;
-  paidAt: number | null;
-  settledAt: number | null;
-  settledSecs: number | null;
+  id: string; owner: string; paymentHash: string; preimageCipher: string; claimCipher: string; claimHash: string;
+  invoice: string | null; mode: "live" | "demo"; fiat: string; usdAmount: number; usdCents: number;
+  fiatAmount: number; rate: number; senderCurrency: string; senderAmount: number; feeCents: number;
+  asset: string; assetAmount: string; quoteId: string; kind: "send" | "request" | "pool"; poolId: string | null;
+  note: string | null; status: InvoiceStatus; createdAt: number; expiresAt: number; paymentDeadline: number | null;
+  paidAt: number | null; settledAt: number | null; settledSecs: number | null; fee: string | null;
+  receiverStatus: string | null; payerStatus: string | null; events: { at: number; status: string }[];
 };
 
-export type ClaimPayload = {
-  v: 1;
-  h: string; // payment_hash
-  fiat: string;
-  amt: number; // fiat receiver gets
-  usd: number;
-  rate: number;
-  exp: number; // expiry epoch ms
-  note: string | null;
-};
-
-type GlobalStore = { __landedFiberInvoices?: Map<string, InvoiceRecord> };
-const g = globalThis as GlobalStore;
-g.__landedFiberInvoices ??= new Map();
-export const invoices = g.__landedFiberInvoices;
-
-export function newInvoiceRecord(args: {
-  fiat: string;
-  usdAmount: number;
-  fiatAmount: number;
-  rate: number;
-  senderCurrency: string;
-  kind?: InvoiceRecord["kind"];
-  note?: string | null;
-  mode: "live" | "demo";
-  invoice?: string | null;
-  expiryMins?: number;
-}): InvoiceRecord {
+export async function newInvoiceRecord(args: Omit<InvoiceRecord, "id" | "paymentHash" | "preimageCipher" | "claimCipher" | "claimHash" | "status" | "createdAt" | "paidAt" | "settledAt" | "settledSecs" | "fee" | "receiverStatus" | "payerStatus" | "events">) {
   const preimage = randomBytes(32).toString("hex");
-  // Fiber hold invoices key on the CKB hash (blake2b-256, person "ckb-default-hash"), not sha256.
-  const paymentHash = toHex(ckbHash(Buffer.from(preimage, "hex")));
-  const now = Date.now();
-  const rec: InvoiceRecord = {
-    paymentHash,
-    preimage,
-    invoice: args.invoice ?? null,
-    mode: args.mode,
-    fiat: args.fiat.toUpperCase(),
-    usdAmount: args.usdAmount,
-    fiatAmount: args.fiatAmount,
-    rate: args.rate,
-    senderCurrency: args.senderCurrency.toUpperCase(),
-    kind: args.kind ?? "send",
-    note: args.note ?? null,
-    status: "held",
-    createdAt: now,
-    expiresAt: now + (args.expiryMins ?? 60) * 60_000,
-    paidAt: null,
-    settledAt: null,
-    settledSecs: null,
-  };
-  invoices.set(paymentHash, rec);
-  return rec;
+  const hash = toHex(ckbHash(Buffer.from(preimage, "hex")));
+  const token = capability();
+  const record: InvoiceRecord = { ...args, id: hash, paymentHash: hash, preimageCipher: encrypt(preimage), claimCipher: encrypt(token), claimHash: digest(token), status: "created", createdAt: Date.now(), paidAt: null, settledAt: null, settledSecs: null, fee: null, receiverStatus: null, payerStatus: null, events: [{ at: Date.now(), status: "created" }] };
+  await insertRecord("invoice", record);
+  return record;
 }
-
-export function getInvoice(paymentHash: string): InvoiceRecord | null {
-  const rec = invoices.get(paymentHash) ?? null;
-  if (rec && rec.status === "held" && Date.now() > rec.expiresAt) rec.status = "expired";
-  return rec;
+export const getInvoice = (hash: string) => readRecord<InvoiceRecord>(hash, "invoice");
+export const listInvoices = (owner?: string) => listRecords<InvoiceRecord>("invoice", owner);
+export const updateInvoice = (hash: string, update: (record: InvoiceRecord) => InvoiceRecord) => changeRecord(hash, "invoice", update);
+export function changeStatus(record: InvoiceRecord, status: InvoiceStatus, extra: Partial<InvoiceRecord> = {}): InvoiceRecord {
+  return { ...record, ...extra, status, events: status === record.status ? record.events : [...record.events, { at: Date.now(), status }].slice(-100) };
 }
-
-/** Public view: everything except the preimage secret. */
-export function publicRecord(rec: InvoiceRecord) {
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars -- preimage is intentionally stripped
-  const { preimage: _secret, ...pub } = rec;
-  return pub;
+export function publicRecord(record: InvoiceRecord) {
+  const { owner, preimageCipher, claimCipher, claimHash, ...publicData } = record;
+  void owner; void preimageCipher; void claimCipher; void claimHash;
+  return publicData;
 }
-
-export function encodeClaimCode(payload: ClaimPayload): string {
-  return Buffer.from(JSON.stringify(payload), "utf8").toString("base64url");
-}
-
-export function claimCodeFor(rec: InvoiceRecord): string {
-  return encodeClaimCode({
-    v: 1,
-    h: rec.paymentHash,
-    fiat: rec.fiat,
-    amt: rec.fiatAmount,
-    usd: rec.usdAmount,
-    rate: rec.rate,
-    exp: rec.expiresAt,
-    note: rec.note,
-  });
-}
-
-export function decodeClaimCode(code: string): ClaimPayload | null {
-  try {
-    const raw = Buffer.from(code.trim(), "base64url").toString("utf8");
-    const p = JSON.parse(raw) as ClaimPayload;
-    if (p.v !== 1 || typeof p.h !== "string" || typeof p.amt !== "number" || typeof p.fiat !== "string") return null;
-    return p;
-  } catch {
-    return null;
-  }
-}
-
-/** Rebuild a demo-mode record from a claim code after a server restart. */
-export function recordFromPayload(p: ClaimPayload, senderCurrency = "USD"): InvoiceRecord {
-  const existing = invoices.get(p.h);
-  if (existing) return existing;
-  const rec: InvoiceRecord = {
-    paymentHash: p.h,
-    preimage: "",
-    invoice: null,
-    mode: "demo",
-    fiat: p.fiat.toUpperCase(),
-    usdAmount: p.usd,
-    fiatAmount: p.amt,
-    rate: p.rate,
-    senderCurrency,
-    kind: "send",
-    note: p.note,
-    status: Date.now() > p.exp ? "expired" : "held",
-    createdAt: Date.now(),
-    expiresAt: p.exp,
-    paidAt: null,
-    settledAt: null,
-    settledSecs: null,
-  };
-  invoices.set(p.h, rec);
-  return rec;
+export const claimCodeFor = (record: InvoiceRecord) => `${record.paymentHash}.${decrypt(record.claimCipher)}`;
+export async function invoiceForClaim(code: string) {
+  if (!/^[a-f\d]{64}\.[\w-]{43}$/.test(code)) throw new ApiError("Invalid claim code.");
+  const [hash, token] = code.split(".");
+  const record = await getInvoice(hash);
+  if (!record || !sameSecret(record.claimHash, digest(token))) throw new ApiError("Claim not found or access denied.", 404);
+  if (record.poolId) throw new ApiError("This contribution is settled through its family pool.", 409);
+  return record;
 }
