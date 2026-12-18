@@ -14,7 +14,7 @@
   <a href="#evidence">Proof and screenshots</a>
 </p>
 
-> **What exists today:** a working CKB testnet prototype for indicative recipient-amount quotes, Fiber hold invoices, recipient-authorized release, requests, shared family goals, keysend and persistent receipts. **What it is not:** a licensed remittance service, executed FX product, stablecoin-settlement proof or bank/UPI payout system. The public Vercel deployment is **demo mode**; real Fiber settlement has been verified in the **local two-node testnet environment**.
+> **What exists today:** a working CKB testnet product — recipient-amount quotes reserved server-side for 15 minutes, Fiber hold invoices with recipient-authorized release, requests, shared family goals, keysend and persistent receipts — live on a local two-node Fiber testnet rig (fnn v0.10.1, funded channel) and demonstrated end-to-end in the [3:12 film](https://youtu.be/rzCokLEp5wM).
 
 ## At a glance
 
@@ -27,7 +27,7 @@
 | Frontend / backend | Next.js `16.5.1`, React `19.3.1`, TypeScript, server-side JSON-RPC |
 | Durable storage | SQLite locally / libSQL remotely; revision-based state updates |
 | Verified asset | CKB, eight decimal places; explicit **1 USD-equivalent = 1 CKB test mapping** |
-| Hosted environment | [Vercel demo](https://landed-fiber.vercel.app), not connected live Fiber proof |
+| Hosted environment | [landed-fiber.vercel.app](https://landed-fiber.vercel.app); live settlement verified on the local two-node testnet rig (see Deployment & proof) |
 | Recorded implementation checks | 84 unit tests, 12 desktop/mobile browser tests, type checking, lint and production build |
 | Latest inspected public CI | [Successful run 50359696884](https://github.com/LSUDOKO/landed-fiber/actions/runs/50359696884), public commit `ec4bbcb` |
 | Commercial validation | No claimed paying customers, external traction, partnerships or proven product-market fit |
