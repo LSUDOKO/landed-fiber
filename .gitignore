@@ -1,0 +1,24 @@
+node_modules/
+.next/
+.env
+.env.*
+!.env.example
+.vercel/
+*.log
+shot.tmp.mjs
+test-results/
+playwright-report/
+.next-e2e/
+*.tsbuildinfo
+.open-next/
+.wrangler/
+.dev.vars*
+# demo film: raw footage, renders and generated audio stay local
+film/raw/
+film/build/
+film/story/node_modules/
+film/story/out/
+film/vo/piper/
+film/vo/*.wav
+film/*.mp4
+film/story/
