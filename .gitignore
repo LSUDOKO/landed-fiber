@@ -10,6 +10,7 @@ shot.tmp.mjs
 test-results/
 playwright-report/
 .next-e2e/
+.next-live/
 *.tsbuildinfo
 .open-next/
 .wrangler/
