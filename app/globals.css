@@ -187,7 +187,7 @@ p { margin: 0; max-width: 62ch; }
 .seg input { position: absolute; opacity: 0; width: 0; height: 0; padding: 0; }
 .seg label:has(input:focus-visible) { outline: 2px solid #fff; outline-offset: 2px; }
 .rows { margin: 0; display: grid; }
-.rows > div { display: flex; justify-content: space-between; gap: 1rem; padding: .6rem 0; border-top: 1px solid var(--line); font-size: .9375rem; }
+.rows > div { display: grid; grid-template-columns: minmax(0, .85fr) minmax(0, 1.15fr); gap: 1rem; padding: .6rem 0; border-top: 1px solid var(--line); font-size: .9375rem; }
 .rows > div:first-child { border-top: 0; padding-top: 0; }
 .rows dt { color: var(--ink-soft); }
 .rows dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
