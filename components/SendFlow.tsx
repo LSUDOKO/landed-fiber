@@ -1,374 +1,71 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
+import useSWR from "swr";
 import { QRCodeSVG } from "qrcode.react";
 import { CORRIDORS, getCorridor } from "@/lib/corridors";
 import { formatFiat } from "@/lib/domain/money";
-import { useQuote } from "./QuoteView";
-import { FeeRace, LANDED_FEE_PCT } from "./FeeRace";
+import { fetcher } from "@/lib/api-types";
+import { writeJson, type BrowserInvoice } from "@/lib/fiber/browser";
+import type { LockedQuote } from "@/lib/quotes";
+import { FeeRace } from "./FeeRace";
 import { Rows, Segmented, Step } from "./Step";
-
-type InvoicePublic = {
-  paymentHash: string;
-  fiat: string;
-  usdAmount: number;
-  fiatAmount: number;
-  rate: number;
-  status: string;
-  mode: "live" | "demo";
-  claimCode: string;
-};
-
-type Locked = { fiatAmount: number; rate: number; usdTotal: number; venue: string; expiresAt: number };
-
-const FALLBACK_RATE: Record<string, number> = { INR: 83.5, IDR: 16_000, TRY: 34, BRL: 5.2 };
-const LOCK_MINS = 15;
-const STORAGE_KEY = "landed-fiber-links";
-
-function saveLink(rec: InvoicePublic, status: string) {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    const list: Record<string, unknown>[] = raw ? (JSON.parse(raw) as Record<string, unknown>[]) : [];
-    const entry = {
-      paymentHash: rec.paymentHash,
-      claimCode: rec.claimCode,
-      fiat: rec.fiat,
-      fiatAmount: rec.fiatAmount,
-      usdAmount: rec.usdAmount,
-      status,
-      createdAt: new Date().toISOString(),
-    };
-    const next = [entry, ...list.filter((l) => l.paymentHash !== rec.paymentHash)];
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
-  } catch {
-    /* storage is a convenience, never the source of truth */
-  }
-}
-
-async function postJson<T>(url: string, body: unknown): Promise<T> {
-  const r = await fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
-  const data = (await r.json().catch(() => ({}))) as { error?: string };
-  if (!r.ok) throw new Error(data.error ?? `Request failed (${r.status})`);
-  return data as T;
-}
-
 export function SendFlow() {
   const [mode, setMode] = useState<"send" | "exact">("send");
   const [amount, setAmount] = useState("200");
-  const [exactAmount, setExactAmount] = useState("");
+  const [exact, setExact] = useState("");
   const [fiat, setFiat] = useState("INR");
-  const [senderCurrency, setSenderCurrency] = useState("AED");
-  const [requestFrom, setRequestFrom] = useState<string | null>(null);
-  const [requestReason, setRequestReason] = useState<string | null>(null);
-  const [locked, setLocked] = useState<Locked | null>(null);
-  const [invoice, setInvoice] = useState<InvoicePublic | null>(null);
-  const [paidSecs, setPaidSecs] = useState<number | null>(null);
-  const [busy, setBusy] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [nowTick, setNowTick] = useState(0); // ticked by interval while locked
-  const payStarted = useRef<number>(0);
-
-  // Prefill from a "request from home" link: /send?fiat=INR&exact=5000&from=Mum&reason=medicine
+  const [sender, setSender] = useState("AED");
+  const [note, setNote] = useState("");
+  const [from, setFrom] = useState("");
+  const [quote, setQuote] = useState<LockedQuote | null>(null);
+  const [invoice, setInvoice] = useState<BrowserInvoice | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [payerKey, setPayerKey] = useState("");
+  const [now, setNow] = useState<number | null>(null);
+  const { data } = useSWR<{ invoice: BrowserInvoice }>(invoice ? `/api/fiber/invoices/${invoice.paymentHash}` : null, fetcher, { refreshInterval: 2000 });
+  const current = data?.invoice ?? invoice;
   useEffect(() => {
-    /* eslint-disable react-hooks/set-state-in-effect -- one-time URL prefill after mount */
-    const q = new URLSearchParams(window.location.search);
-    const f = q.get("fiat");
-    if (f && getCorridor(f)) setFiat(f.toUpperCase());
-    const exact = q.get("exact");
-    if (exact) {
-      setMode("exact");
-      setExactAmount(exact);
-    }
-    const from = q.get("from");
-    if (from) setRequestFrom(from.slice(0, 40));
-    const reason = q.get("reason");
-    if (reason) setRequestReason(reason.slice(0, 80));
+    const params = new URLSearchParams(window.location.search);
+    const currency = params.get("fiat");
+    const target = params.get("exact");
+    /* eslint-disable react-hooks/set-state-in-effect -- URL-prefilled request onboarding */
+    if (currency && getCorridor(currency)) { setFiat(currency.toUpperCase()); setSender(getCorridor(currency)!.senders[0]); }
+    if (target && Number(target.replace(",", ".")) > 0) { setMode("exact"); setExact(target); }
+    setFrom((params.get("from") ?? "").slice(0, 40));
+    setNote((params.get("reason") ?? "").slice(0, 160));
     /* eslint-enable react-hooks/set-state-in-effect */
   }, []);
-
-  useEffect(() => {
-    if (!locked) return;
-    const t = setInterval(() => setNowTick(Date.now()), 1000);
-    return () => clearInterval(t);
-  }, [locked]);
-
-  useEffect(() => {
-    /* eslint-disable react-hooks/set-state-in-effect -- unlock transition when the lock expires */
-    if (locked && nowTick > locked.expiresAt) {
-      setLocked(null);
-      setInvoice(null);
-      setError("The 15-minute rate lock expired, so nothing was charged. Lock a fresh quote to continue.");
-    }
-    /* eslint-enable react-hooks/set-state-in-effect */
-  }, [locked, nowTick]);
-
+  useEffect(() => { const timer = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(timer); }, []);
   const corridor = getCorridor(fiat)!;
-  const exactNum = Number(exactAmount.replace(",", ".")) || 0;
-  const probeUsd = exactNum > 0 ? exactNum / (FALLBACK_RATE[fiat] ?? 1) : 0;
-
-  // Probe quote (exact mode only) to learn the real rate, then the final quote at the exact USD needed.
-  const probe = useQuote(fiat, mode === "exact" ? probeUsd : 0);
-  const probeBest = probe.data?.quote.bestReachable ?? null;
-  const exactNetUsd = mode === "exact" && probeBest && exactNum > 0 ? exactNum / probeBest.rate + (probeBest.withdrawalFee ?? 0) / probeBest.rate : null;
-  const grossUsd = mode === "exact" ? (exactNetUsd ? exactNetUsd / (1 - LANDED_FEE_PCT / 100) : 0) : Number(amount.replace(",", ".")) || 0;
-  const netUsd = mode === "exact" ? (exactNetUsd ?? 0) : grossUsd * (1 - LANDED_FEE_PCT / 100);
-  const quote = useQuote(fiat, netUsd);
-  const best = quote.data?.quote.bestReachable ?? null;
-  const fmt = (v: number) => formatFiat(v, fiat, corridor.locale);
-
-  const reset = () => {
-    setLocked(null);
-    setInvoice(null);
-    setPaidSecs(null);
-    setError(null);
-  };
-
-  const lockRate = () => {
-    if (!best) return;
-    const fiatAmount = mode === "exact" ? exactNum : best.withdrawalFee !== null ? best.net : best.gross;
-    setLocked({
-      fiatAmount,
-      rate: best.rate,
-      usdTotal: Math.round(grossUsd * 100) / 100,
-      venue: best.venueName,
-      expiresAt: Date.now() + LOCK_MINS * 60_000,
-    });
-    setInvoice(null);
-    setPaidSecs(null);
-    setError(null);
-  };
-
-  const createInvoice = async () => {
-    if (!locked) return;
-    setBusy("Creating your Fiber hold invoice…");
-    setError(null);
-    try {
-      const r = await postJson<{ invoice: InvoicePublic; fiberError?: string | null }>("/api/fiber/invoices", {
-        fiat,
-        usdAmount: locked.usdTotal,
-        fiatAmount: locked.fiatAmount,
-        rate: locked.rate,
-        senderCurrency,
-        note: requestReason,
-      });
-      setInvoice(r.invoice);
-      saveLink(r.invoice, "waiting");
-      if (r.fiberError) setError(`Live Fiber node unreachable (${r.fiberError}). Invoice created in labelled demo mode.`);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not create the invoice.");
-    } finally {
-      setBusy(null);
-    }
-  };
-
-  const payInvoice = async () => {
-    if (!invoice) return;
-    payStarted.current = performance.now();
-    setBusy("Paying over Fiber…");
-    setError(null);
-    try {
-      const r = await postJson<{ invoice: InvoicePublic }>("/api/fiber/invoices/pay", { paymentHash: invoice.paymentHash });
-      setInvoice({ ...invoice, status: r.invoice.status, mode: r.invoice.mode });
-      setPaidSecs(Math.round(((performance.now() - payStarted.current) / 1000) * 10) / 10);
-      saveLink({ ...invoice, status: "paid" }, "paid");
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Payment could not be confirmed. Check status before retrying.");
-    } finally {
-      setBusy(null);
-    }
-  };
-
-  const cancelInvoice = async () => {
-    if (!invoice) return;
-    setBusy("Cancelling hold invoice…");
-    setError(null);
-    try {
-      const r = await postJson<{ invoice: InvoicePublic }>("/api/fiber/invoices/cancel", { paymentHash: invoice.paymentHash });
-      setInvoice({ ...invoice, status: r.invoice.status });
-      saveLink({ ...invoice, status: "refunded" }, "refunded");
-      setError("Invoice cancelled before payment — nothing was charged.");
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not cancel.");
-    } finally {
-      setBusy(null);
-    }
-  };
-
-  const claimLink = invoice ? `${window.location.origin}/c?code=${encodeURIComponent(invoice.claimCode)}` : "";
-  const lockLeft = locked ? Math.max(0, Math.floor((locked.expiresAt - nowTick) / 1000)) : 0;
-  const lockLabel = `${Math.floor(lockLeft / 60)}:${String(lockLeft % 60).padStart(2, "0")}`;
-
-  return (
-    <div className="stack" style={{ ["--gap" as string]: "1.25rem" }}>
-      {requestFrom ? (
-        <p className="notice" role="status">
-          {requestFrom} asked for {exactAmount ? fmt(exactNum) : ""} {requestReason ? `— ${requestReason}` : ""}. The amount below already covers it, fee included.
-        </p>
-      ) : null}
-      {error ? (
-        <p className="notice danger" role="alert">
-          {error}
-        </p>
-      ) : null}
-
-      <Step n={1} id="send-amount" title="How much, and to whom?" hint="You send in the currency you earn in; your family receives the exact local amount, locked.">
-        <Segmented
-          name="send-mode"
-          value={mode}
-          options={[
-            { value: "send", label: "You send" },
-            { value: "exact", label: "They get exactly" },
-          ]}
-          onChange={(v) => {
-            setMode(v);
-            reset();
-          }}
-        />
-        <div className="field-pair">
-          <div>
-            <label htmlFor="send-amt">You send ({senderCurrency})</label>
-            <input
-              id="send-amt"
-              className="amount-input"
-              inputMode="decimal"
-              value={mode === "exact" ? (exactNum ? String(Math.round(grossUsd * 100) / 100) : "") : amount}
-              placeholder={mode === "exact" ? "Worked out for you" : "200"}
-              readOnly={mode === "exact"}
-              onChange={(e) => {
-                setAmount(e.target.value);
-                reset();
-              }}
-            />
-          </div>
-          <div>
-            <label htmlFor="send-fiat">They receive in</label>
-            <select
-              id="send-fiat"
-              value={fiat}
-              onChange={(e) => {
-                setFiat(e.target.value);
-                const c = getCorridor(e.target.value)!;
-                setSenderCurrency(c.senders[0] ?? "USD");
-                reset();
-              }}
-            >
-              {CORRIDORS.map((c) => (
-                <option key={c.fiat} value={c.fiat}>
-                  {c.flag} {c.country} ({c.fiat})
-                </option>
-              ))}
-            </select>
-          </div>
-        </div>
-        <div className="field-pair">
-          <div>
-            <label htmlFor="send-exact">They get exactly</label>
-            <input
-              id="send-exact"
-              className="amount-input"
-              inputMode="decimal"
-              value={exactAmount}
-              placeholder={mode === "exact" ? "5000" : "Switch to “They get exactly”"}
-              disabled={mode !== "exact"}
-              onChange={(e) => {
-                setExactAmount(e.target.value);
-                reset();
-              }}
-            />
-          </div>
-          <div>
-            <label htmlFor="send-from-ccy">You earn in</label>
-            <select id="send-from-ccy" value={senderCurrency} onChange={(e) => setSenderCurrency(e.target.value)}>
-              {corridor.senders.map((s) => (
-                <option key={s} value={s}>
-                  {s}
-                </option>
-              ))}
-              <option value="USD">USD</option>
-            </select>
-          </div>
-        </div>
-        {quote.error && !quote.data ? <p className="notice danger">{quote.error.message}</p> : null}
-        {best ? (
-          <Rows
-            rows={[
-              [`Rate at ${best.venueName} (live)`, `${fmt(best.rate)} per USD`],
-              [`Landed fee (${LANDED_FEE_PCT}%)`, `${formatFiat(grossUsd * (LANDED_FEE_PCT / 100), "USD", "en-US")} — printed, final`],
-              [
-                "They get",
-                mode === "exact" ? fmt(exactNum) : fmt(best.withdrawalFee !== null ? best.net : best.gross),
-                "total",
-              ],
-            ]}
-          />
-        ) : null}
-        <FeeRace fiat={fiat} locale={corridor.locale} usdAmount={grossUsd} rate={best?.rate ?? FALLBACK_RATE[fiat] ?? 1} />
-      </Step>
-
-      <Step n={2} id="send-lock" title="Lock the rate, then fund it over Fiber" hint="Locking freezes the price for 15 minutes in a hold invoice. Funds stay locked until your family claims — or expire back to you.">
-        {!locked ? (
-          <button type="button" className="btn wide" disabled={!best || busy !== null} onClick={lockRate}>
-            Lock this rate for {LOCK_MINS} minutes
-          </button>
-        ) : (
-          <>
-            <p className="notice ok small" role="status">
-              Rate locked: <strong>{fmt(locked.fiatAmount)}</strong> at {locked.venue} · expires in {lockLabel}
-            </p>
-            {!invoice ? (
-              <button type="button" className="btn wide" disabled={busy !== null} onClick={createInvoice}>
-                {busy ?? "Create Fiber hold invoice"}
-              </button>
-            ) : (
-              <>
-                <Rows
-                  rows={[
-                    ["Hold invoice", <code key="h">{invoice.paymentHash.slice(0, 12)}…</code>],
-                    ["Mode", invoice.mode === "live" ? "Live Fiber testnet (real fnn invoice)" : "Demo mode (run fnn + FIBER_RPC_URL for live)"],
-                    ["Status", invoice.status],
-                  ]}
-                />
-                {invoice.status === "held" ? (
-                  <>
-                    <button type="button" className="btn wide" disabled={busy !== null} onClick={payInvoice}>
-                      {busy ?? `Pay ${formatFiat(locked.usdTotal, "USD", "en-US")} over Fiber`}
-                    </button>
-                    <button type="button" className="btn secondary wide" disabled={busy !== null} onClick={cancelInvoice}>
-                      Cancel invoice (nothing charged yet)
-                    </button>
-                  </>
-                ) : (
-                  <p className="notice ok small" role="status">
-                    Paid over Fiber{paidSecs !== null ? ` in ${paidSecs}s` : ""}. Now send the claim link below — the money unlocks only when they claim.
-                  </p>
-                )}
-              </>
-            )}
-          </>
-        )}
-      </Step>
-
-      {invoice && invoice.status !== "held" ? (
-        <Step n={3} id="send-share" title="Send the claim link like a message" hint="No wallet, no app, no fees for them to prepay. Paste it into WhatsApp.">
-          <p className="small muted">Claim link (contains the one-time claim code):</p>
-          <p className="small" style={{ wordBreak: "break-all" }}>
-            <a href={claimLink}>{claimLink}</a>
-          </p>
-          <div className="row">
-            <a className="btn" href={`https://wa.me/?text=${encodeURIComponent(`I sent you ${fmt(locked?.fiatAmount ?? invoice.fiatAmount)} — claim it here, no wallet needed: ${claimLink}`)}`} target="_blank" rel="noreferrer">
-              Share on WhatsApp
-            </a>
-            <a className="btn secondary" href={`/r/${invoice.paymentHash}`}>
-              View receipt
-            </a>
-          </div>
-          <div className="qr">
-            <QRCodeSVG value={claimLink} size={160} />
-          </div>
-          <p className="small muted">
-            Receipt: <a href={`/r/${invoice.paymentHash}`}>/r/{invoice.paymentHash.slice(0, 16)}…</a> — anyone with this link can re-open it; paying again is impossible.
-          </p>
-        </Step>
-      ) : null}
-    </div>
-  );
+  const fmt = (value: number) => formatFiat(value, fiat, corridor.locale);
+  const change = (action: () => void) => { action(); setQuote(null); setError(""); };
+  async function perform(action: () => Promise<void>) { setBusy(true); setError(""); try { await action(); } catch (e) { setError(e instanceof Error ? e.message : "Action failed. Check status."); } finally { setBusy(false); } }
+  const left = quote ? Math.max(0, Math.ceil((quote.expiresAt - (now ?? quote.expiresAt - 900000)) / 1000)) : 0;
+  const shareable = current && ["paid", "settling", "settled"].includes(current.status) && current.claimCode;
+  const link = shareable && typeof window !== "undefined" ? `${window.location.origin}/c?code=${encodeURIComponent(current.claimCode!)}` : "";
+  return <div className="stack">
+    {from && <p className="notice">{from} requested {exact} {fiat}{note ? ` for ${note}` : ""}.</p>}
+    <p className="notice small">Testnet prototype. Fiat figures are indicative, not a guaranteed exchange or bank payout. CKB uses a disclosed 1 USD = 1 CKB test mapping; the operator controls the receiving node.</p>
+    {error && <p className="notice danger" role="alert">{error}</p>}
+    <Step n={1} id="send-amount" title="How much, and to whom?" hint="Your sender currency is converted before calculating the Fiber amount. Exact targets round upward after the quoted fee.">
+      {!current && <Segmented name="send-mode" value={mode} options={[{ value: "send", label: "You send" }, { value: "exact", label: "They get exactly" }]} onChange={value => change(() => setMode(value))} />}
+      <div className="field-pair"><div><label htmlFor="send-amt">You send ({sender})</label><input id="send-amt" inputMode="decimal" className="amount-input" disabled={busy || !!current || mode === "exact"} value={mode === "exact" ? quote?.senderAmount.toFixed(2) ?? "" : amount} onChange={event => change(() => setAmount(event.target.value))} placeholder={mode === "exact" ? "Calculated with quote" : "200"} /></div><div><label htmlFor="send-fiat">They receive in</label><select id="send-fiat" disabled={busy || !!current} value={fiat} onChange={event => change(() => { setFiat(event.target.value); setSender(getCorridor(event.target.value)!.senders[0]); })}>{CORRIDORS.map(item => <option key={item.fiat} value={item.fiat}>{item.country} ({item.fiat})</option>)}</select></div></div>
+      <div className="field-pair"><div><label htmlFor="send-exact">They get exactly (indicative {fiat})</label><input id="send-exact" inputMode="decimal" className="amount-input" disabled={busy || !!current || mode !== "exact"} value={exact} onChange={event => change(() => setExact(event.target.value))} placeholder="5000" /></div><div><label htmlFor="send-from-ccy">You earn in</label><select id="send-from-ccy" disabled={busy || !!current} value={sender} onChange={event => change(() => setSender(event.target.value))}>{[...new Set([...corridor.senders, "USD"])].map(currency => <option key={currency}>{currency}</option>)}</select></div></div>
+      {!current && <button className="btn wide" disabled={busy} onClick={() => perform(async () => { const result = await writeJson<{ quote: LockedQuote }>("/api/fiber/quotes", { fiat, senderCurrency: sender, ...(mode === "exact" ? { exact: Number(exact.replace(",", ".")) } : { amount }) }); setQuote(result.quote); setNow(Date.now()); })}>{busy ? "Requesting quote…" : "Reserve indicative quote for 15 minutes"}</button>}
+      {quote && <Rows rows={[["Indicative recipient amount", fmt(quote.fiatAmount)], ["Sender cost", formatFiat(quote.senderAmount, quote.senderCurrency)], ["Fiber USD-equivalent", `$${(quote.usdCents / 100).toFixed(2)}`], ["Quoted 0.75% fee (rounded up)", `$${(quote.feeCents / 100).toFixed(2)}`], ["Market reference", quote.venue], ["Withdrawal fees", quote.withdrawalFeeKnown ? "Known fee included in estimate" : "Unknown; not included"]]} />}
+    </Step>
+    {quote && <FeeRace fiat={fiat} locale={corridor.locale} usdAmount={quote.usdCents / 100} rate={quote.rate} quotedFeeCents={quote.feeCents} />}
+    {quote && <Step n={2} id="send-fund" title="Fund the Fiber hold invoice" hint="The quote reservation and unpaid invoice expiry are different from the node-observed held-payment timeout.">
+      {!current ? <><p role="status">Quote reservation: {Math.floor(left / 60)}:{String(left % 60).padStart(2, "0")}</p><button className="btn wide" disabled={busy || left === 0} onClick={() => perform(async () => { const result = await writeJson<{ invoice: BrowserInvoice }>("/api/fiber/invoices", { quoteId: quote.id, note }); setInvoice(result.invoice); })}>{left === 0 ? "Quote expired — request another" : "Create Fiber hold invoice"}</button></> : <>
+        <Rows rows={[["Mode", current.mode === "live" ? "Live Fiber testnet" : "Simulated demo — no funds moved"], ["Status", current.status], ["Settlement asset", `${current.asset} · ${current.assetAmount} base units`], ["Hold timeout", current.paymentDeadline ? new Date(current.paymentDeadline).toLocaleString() : "Not yet observed; do not assume a 15-minute refund"]]} />
+        {current.status === "created" && <>{current.mode === "live" && <><label htmlFor="operator-key">Operator access key (optional; wallet payment needs no key)</label><input id="operator-key" type="password" autoComplete="off" value={payerKey} onChange={event => setPayerKey(event.target.value)} /></>}<button className="btn wide" disabled={busy} onClick={() => perform(async () => { const result = await writeJson<{ invoice: BrowserInvoice }>("/api/fiber/invoices/pay", { paymentHash: current.paymentHash }, "POST", payerKey); setInvoice(result.invoice); })}>{busy ? "Checking payment…" : current.mode === "demo" ? "Simulate payment" : "Pay with authorized operator test node"}</button><button className="btn secondary wide" disabled={busy} onClick={() => perform(async () => { const result = await writeJson<{ invoice: BrowserInvoice }>("/api/fiber/invoices/cancel", { paymentHash: current.paymentHash }); setInvoice(result.invoice); })}>Cancel unpaid invoice</button></>}
+        {current.status === "created" && current.invoice && <><label htmlFor="fiber-wallet-invoice">Pay this invoice with your own Fiber wallet</label><textarea id="fiber-wallet-invoice" readOnly rows={3} value={current.invoice} /><button className="btn secondary" onClick={() => perform(async () => { await navigator.clipboard.writeText(current.invoice!); })}>Copy wallet invoice</button><div className="qr"><QRCodeSVG value={current.invoice} size={160} /></div><p className="small muted">Payment is detected automatically. Do not pay both ways.</p></>}
+        {["submitting", "cancelling", "settling", "refund_pending"].includes(current.status) && <p className="notice" role="status">Waiting for node confirmation. Do not submit a second payment.</p>}
+        <a href={`/r/${current.paymentHash}`}>View persistent receipt</a>
+        {["settled", "cancelled", "expired", "refunded", "failed"].includes(current.status) && <button className="btn secondary" onClick={() => { setInvoice(null); setQuote(null); setError(""); }}>Start another transfer</button>}
+      </>}
+    </Step>}
+    {shareable && <Step n={3} id="send-share" title="Share the private claim link" hint="Anyone with this link can release the hold to the operator receiver node. No bank transfer is executed."><p className="small" style={{ overflowWrap: "anywhere" }}><a href={link}>{link}</a></p><div className="row"><a className="btn" target="_blank" rel="noreferrer" href={`https://wa.me/?text=${encodeURIComponent(`Fiber testnet claim, indicative ${fmt(current.fiatAmount)}: ${link}`)}`}>Share on WhatsApp</a><button className="btn secondary" onClick={() => perform(async () => { await navigator.clipboard.writeText(link); })}>Copy claim link</button></div><div className="qr"><QRCodeSVG value={link} size={160} /></div></Step>}
+  </div>;
 }
