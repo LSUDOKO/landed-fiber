@@ -6,6 +6,8 @@
 
 Sending money home costs **6.36% on average** globally (World Bank Remittance Prices Worldwide), mostly hidden in the exchange rate. Landed shows the exact amount your family gets — ranked live across the destination country’s exchanges — **locks that rate for 15 minutes in a Fiber hold invoice**, and settles in seconds when they claim. Landed’s own fee is **0.75%**, printed on the quote before anything moves. There is no second fee at claim.
 
+**▶ Demo video:** [`demo-video.mp4`](demo-video.mp4) (82s, recorded against the live fnn nodes below — real quote → hold invoice → pay → Hindi claim → settle → receipt → node status → keysend).
+
 Hero corridor: **Dubai → India (AED → INR)**: a worker abroad sends in the currency they earn in; family in Lucknow claims in rupees on a Hindi, no-wallet page. Also built in: SGD → IDR, EUR/USD → TRY, USD/EUR → BRL.
 
 <p align="center">
