@@ -8,24 +8,23 @@ const BUILT_ON = [
   { role: "Rates from", name: "CoinGecko", href: "https://www.coingecko.com/en/api", logo: "/logos/coingecko.svg", w: 2344, h: 512, full: true },
   { role: "Money moves on", name: "Fiber Network", href: "https://www.fiber.world", logo: "/logos/fiber.svg", w: 24, h: 24 },
   { role: "Settled on", name: "CKB", href: "https://www.nervos.org", logo: "/logos/ckb.svg", w: 24, h: 24 },
-  { role: "Rate locked by", name: "Hold invoice", href: "https://www.fiber.world/docs/build/encrypted-data-payment", logo: "/logos/fiber.svg", w: 24, h: 24 },
-  { role: "Runs on", name: "Cloudflare", href: "https://workers.cloudflare.com", logo: "/logos/cloudflare.svg", w: 24, h: 24 },
+  { role: "Conditional payment", name: "Hold invoice", href: "https://www.fiber.world/docs/build/encrypted-data-payment", logo: "/logos/fiber.svg", w: 24, h: 24 },
 ];
 
 const STEPS = [
-  ["Type an amount", "Landed asks every exchange in your family's country what it pays for a dollar right now, and shows the rupiah for each one, fees included where it can verify them."],
-  ["Lock the rate, fund the hold invoice", "Your quote is frozen for 15 minutes in a Fiber hold invoice. Funds stay locked until your family claims — or the invoice expires and they come back."],
-  ["Send it like a message", "Paste the link into WhatsApp. It arrives with a card that says money is waiting. No app to install, no wallet, no fees to prepay."],
-  ["They claim it", "They open the claim page — Hindi or Bahasa, no wallet, no app — and settle the hold invoice. Unclaimed invoices expire and refund automatically."],
+  ["Request an indicative quote", "Landed compares CoinGecko market references and converts the sender currency. Known fees are included; unknown fees are disclosed."],
+  ["Fund a Fiber hold invoice", "A server quote reservation lasts 15 minutes. A separately expiring hold invoice is paid by your wallet or an authorized operator test node."],
+  ["Send a private claim link", "After payment is received, share the secret link through WhatsApp. Anyone with the link can authorize release to the receiver node."],
+  ["Confirm settlement", "English, Hindi and Bahasa claim screens release the hold. Node evidence confirms settlement; refund timing depends on the actual TLC timeout."],
 ];
 
 const CARDS = [
-  { art: "bars", big: true, title: "Every exchange, side by side", body: "The same 25 dollars lands as a different amount at each exchange. Landed ranks them by what actually arrives and says which ones a link can reach." },
-  { art: "plane", big: true, title: "Money that travels as a link", body: "One link, sent the way you already talk. The person receiving needs nothing set up to open it." },
-  { art: "pulse", title: "A value that stays live", body: "The claim page refreshes every 15 seconds and says how the rate has moved since the link was sent." },
-  { art: "bell", title: "Rate alerts", body: "Set a target rate and see how often it was reached in the last 90 days. Landed tells you when it comes back." },
-  { art: "glass", title: "Locked until they claim", body: "A Fiber hold invoice keeps funds locked until the receiver claims. If nobody claims, the invoice expires and the money returns — no support ticket needed." },
-  { art: "envelope", title: "Nothing to install to claim", body: "No wallet, no seed phrase, no gas to prepay. The claim page settles the hold invoice for them." },
+  { art: "bars", big: true, title: "Market references, side by side", body: "Compare indicative CoinGecko rates. Exchanges are data sources, not connected payout partners." },
+  { art: "plane", big: true, title: "A private payment claim link", body: "Share the secret link after payment is received. The recipient needs no wallet to authorize the operator receiver's settlement." },
+  { art: "pulse", title: "A receipt that stays current", body: "Persistent receipts poll node status and retain the recorded payment timeline across restarts." },
+  { art: "bell", title: "Persistent rate alerts", body: "Save a target on the server. Hits stay in an inbox; protected cron checks and optional webhooks support background delivery when configured." },
+  { art: "glass", title: "Held until a valid claim", body: "A Fiber hold invoice locks the payment. The actual TLC timeout governs expiry; refunds are shown only after node evidence confirms them." },
+  { art: "envelope", title: "A shared family goal", body: "Contributors fund distinct invoices from separate browsers. Coordinated settlement is visible and retryable, not protocol-atomic." },
 ];
 
 export default function Home() {
@@ -42,8 +41,8 @@ export default function Home() {
           </Enter>
           <Enter delay={1.9}>
             <p className="lede">
-              Send money home over Fiber. Before you send, see exactly what your family gets — rate-locked for
-              15 minutes, settled in seconds, for a printed 0.75% fee instead of the 6.36% global average.
+              Compare indicative FX, fund a testnet Fiber hold invoice and share a private claim link.
+              Persistent receipts show what the node confirms. No exchange trade or bank payout is connected.
             </p>
           </Enter>
           <Enter delay={2.1} className="row">
@@ -82,8 +81,8 @@ export default function Home() {
           <Reveal className="band-head">
             <h2 id="rates-h">Type a number. Watch it land.</h2>
             <p>
-              This is the real thing, not a demo: live order-book prices from CoinGecko, compared across the exchanges
-              that trade dollars for the currency you pick. Change the amount and the country.
+              Compare CoinGecko ticker-based market references across exchanges.
+              These are indicative prices, not executable FX or a promise of bank delivery.
             </p>
           </Reveal>
           <Reveal delay={0.1} className="quote-card glass">
@@ -131,8 +130,8 @@ export default function Home() {
               <h3>You send a link</h3>
               <ul>
                 <li>Type dollars, or type the rupiah they should get and Landed works out the dollars.</li>
-                <li>They claim it to their exchange with no wallet and no fees.</li>
-                <li>Unclaimed? Cancel it and the money comes back.</li>
+                <li>They authorize a hold release through a private claim link.</li>
+                <li>Cancel before payment; funded holds follow the node-observed timeout.</li>
               </ul>
               <Link className="btn" href="/send">
                 Send money
@@ -141,9 +140,9 @@ export default function Home() {
             <Reveal delay={0.1} className="way glass">
               <h3>They ask with a request</h3>
               <ul>
-                <li>They say what they need in their own money and paste their deposit address once.</li>
-                <li>You open the request and pay in one transaction, straight to that address.</li>
-                <li>Every request is a Fiber invoice link — paid in the browser in seconds, no wallet to install.</li>
+                <li>They request an indicative local amount and share a prefilled send link.</li>
+                <li>You review a server quote and fund the resulting Fiber invoice.</li>
+                <li>The receiver claims through a secret link; bank payout remains unavailable.</li>
               </ul>
               <Link className="btn secondary" href="/request">
                 Ask for money
@@ -177,8 +176,8 @@ export default function Home() {
           <Reveal className="band-head">
             <h2 id="lands-h">Where it lands.</h2>
             <p>
-              A country is ready when its quotes are backed by Fiber claim settlement: funds lock in a hold invoice
-              until your family claims them.
+              Supported currencies have indicative market references. Fiber settles the configured testnet asset
+              to the operator receiver node, not to a local bank account.
             </p>
           </Reveal>
           <ul className="lands">
@@ -190,7 +189,7 @@ export default function Home() {
                 <span className="where">
                   {c.country} · {c.venues.length} exchanges compared
                 </span>
-                <span className="state">{isSendable(c) ? <b>Fiber claims open</b> : <i>Rates only for now</i>}</span>
+                <span className="state">{isSendable(c) ? <b>Indicative quotes</b> : <i>Rates only for now</i>}</span>
               </li>
             ))}
           </ul>
@@ -204,8 +203,8 @@ export default function Home() {
           </Reveal>
           <div className="plain">
             <Reveal className="glass">
-              <h3>Landed never holds your money</h3>
-              <p>Funds sit in a Fiber hold invoice until claimed or expired. There is no Landed account balance to freeze.</p>
+              <h3>Know who controls the funds</h3>
+              <p>Payments are held on Fiber until a valid claim. The operator controls the receiver node; no personal bank payout is connected.</p>
             </Reveal>
             <Reveal delay={0.08} className="glass">
               <h3>The numbers are not made up</h3>
@@ -215,8 +214,8 @@ export default function Home() {
               <h3>The code is open</h3>
               <p>
                 Read it, run it, check it:{" "}
-                <a href="https://github.com/LSUDOKO/landed" target="_blank" rel="noreferrer">
-                  github.com/LSUDOKO/landed
+                <a href="https://github.com/LSUDOKO/landed-fiber" target="_blank" rel="noreferrer">
+                  github.com/LSUDOKO/landed-fiber
                 </a>
                 .
               </p>

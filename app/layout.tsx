@@ -17,7 +17,7 @@ export const metadata: Metadata = {
   appleWebApp: { capable: true, title: "Landed", statusBarStyle: "black-translucent" },
   title: "Landed: send money home over Fiber, see exactly what lands",
   description:
-    "Send money home over Fiber Network (CKB). Rate-locked quote, hold-invoice claim, settled in seconds. See exactly what lands before you send.",
+    "Fiber testnet transfer prototype: indicative FX quotes, authenticated hold-invoice claims and persistent settlement receipts. No bank payout.",
 };
 
 export const viewport: Viewport = { themeColor: "#000000" };
@@ -46,7 +46,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
               <div>
                 {/* eslint-disable-next-line @next/next/no-img-element -- pre-sized static art */}
                 <img className="footer-logo" src="/art/logo.webp" alt="Landed" width={1400} height={438} />
-                <p>Send dollars home as a link, and see what arrives before you send. Landed never holds your funds.</p>
+                <p>Explore indicative FX and Fiber hold-invoice claims. The operator controls the receiver node; bank payout is not connected.</p>
                 <a className="cg-attrib" href="https://www.coingecko.com/en/api" target="_blank" rel="noreferrer">
                   <span>Data by CoinGecko API</span>
                   {/* eslint-disable-next-line @next/next/no-img-element -- CoinGecko's own mark */}
@@ -77,7 +77,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
                 <h2>Check it</h2>
                 <ul>
                   <li>
-                    <a href="https://github.com/LSUDOKO/landed" target="_blank" rel="noreferrer">
+                    <a href="https://github.com/LSUDOKO/landed-fiber" target="_blank" rel="noreferrer">
                       Source code
                     </a>
                   </li>
@@ -95,7 +95,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
               </div>
             </div>
             <div className="footer-base">
-              <span>Money moves on Fiber Network over CKB (testnet demo: no real money moves).</span>
+              <span>Testnet only. Live mode moves testnet assets; demo mode is simulated. No fiat payout.</span>
               <span>Built for Show Me the Use Case — Fiber Network Product Hackathon.</span>
             </div>
           </div>
