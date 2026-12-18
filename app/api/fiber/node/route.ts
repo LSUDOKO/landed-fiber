@@ -16,7 +16,7 @@ export async function GET() {
         out[side] = { pubkey: info.pubkey, version: info.version, commit_hash: info.commit_hash, node_name: info.node_name, channel_count: info.channel_count, peers_count: info.peers_count };
         const { channels } = await node.listChannels();
         out[`${side}Channels`] = channels.map(channel => ({ channel_id: channel.channel_id, state: channel.state, local_balance: channel.local_balance, remote_balance: channel.remote_balance, funding_udt_type_script: channel.funding_udt_type_script, assetMatches: matchingChannel(channel, asset) }));
-        out[`${side}AssetReady`] = channels.some(channel => matchingChannel(channel, asset));
+        out[`${side}AssetReady`] = channels.some(channel => matchingChannel(channel, asset) && BigInt(String(channel[side === "payer" ? "local_balance" : "remote_balance"] ?? "0x0")) > 0n);
       } catch { out[`${side}Error`] = "Node unreachable"; }
     }
   } catch { out.assetError = "Settlement asset is not configured correctly"; }
