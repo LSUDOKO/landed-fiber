@@ -1,45 +1,45 @@
-# Running live Fiber settlement (testnet)
+# Running live Fiber settlement on testnet
 
-The hosted UI runs in demo mode by default. For real testnet settlement you run two fnn nodes (receiver/LSP + payer) — the brief explicitly allows Fiber running locally with the video showing it. Exact node configuration follows the official Fiber documentation for fnn **v0.10.1**; this page is the Landed-side checklist.
+## Existing nodes
 
-## 1. Get fnn v0.10.1
+Use independent receiver and payer fnn v0.10.1 nodes. Keep RPC private, keys outside this repository and existing channels intact. `scripts/fiber-setup.sh` contains the original two-node setup; inspect it before using it on an existing installation. Fund wallets with testnet CKB and confirm a ChannelReady channel using your node tooling.
 
-```bash
-mkdir -p ~/fiber && cd ~/fiber
-gh release download v0.10.1 --repo nervosnetwork/fiber --pattern "fnn_v0.10.1-x86_64-linux-portable.tar.gz"
-tar xzf fnn_v0.10.1-x86_64-linux-portable.tar.gz && ./fnn --help
+## Configure Landed
+
+Run `pnpm setup:local` only to create a missing private local demo configuration; it preserves existing `.env`/`.env.local` files and reuses an existing development encryption key. For live testing set:
+
+```dotenv
+FIBER_MODE=live
+FIBER_RPC_URL=http://127.0.0.1:8227
+FIBER_PAYER_RPC_URL=http://127.0.0.1:8237
+FIBER_ASSET=CKB
+LIBSQL_URL=file:.data/landed.db
 ```
 
-## 2. Run two testnet nodes
-
-Follow the official Fiber toolchain docs (linked from the hackathon announcement) to:
-- configure each node for CKB testnet with its own wallet/data dir,
-- start the receiver node (LSP side, accepts channels/invoices) and the payer node,
-- note each node’s JSON-RPC URL (loopback; keep it private — never expose publicly).
-
-## 3. Fund + connect
-
-- Fund both wallets with testnet CKB from the **Nervos Pudge Faucet** (linked in the announcement).
-- Connect payer → receiver as peers and open a channel with initial capacity (LSP peer details are in the official Fiber docs/community). Confirm with `list_channels` via your node tooling.
-
-## 4. Wire Landed
+Use a stable private `LANDED_SECRET` (32 random bytes encoded as 64 hex characters). Development can generate a reusable local key, but production requires explicit configuration. Start `pnpm dev`, then check `/api/fiber/node` for `ready`, persistent storage, and matching asset channels. Receiver capacity must cover the invoice; operator payer capacity must cover a send.
 
 ```bash
-# .env.local (never commit real keys; RPC URLs stay loopback/private)
-FIBER_RPC_URL=http://127.0.0.1:<receiver-rpc-port>
-FIBER_PAYER_RPC_URL=http://127.0.0.1:<payer-rpc-port>
-pnpm dev
+BASE_URL=http://localhost:3000 SMOKE_USD=0.10 pnpm fiber:smoke
 ```
 
-## 5. Verify
+The smoke test uses a server quote, rejects an unpaid claim, pays once, waits for confirmed settlement and checks sanitized receipts. It makes a small testnet payment; do not run it against an unapproved mainnet environment.
 
-```bash
-curl -s localhost:3000/api/fiber/node   # expect {"live": true, "mode": "live", node: {...}}
-```
+## Wallet and operator payments
 
-Then run the normal send flow: the invoice panel badge switches to **“Live Fiber testnet (real fnn invoice)”**, payment goes through `send_payment`, and the receiver’s claim calls `settle_invoice`.
+The send screen displays the actual invoice string and QR. A separate Fiber wallet can pay it; status polling detects receiver Received without an operator send. Local development permits the test payer. Public or production operator payments require `FIBER_PAYER_ACCESS_KEY` and conservative per-send/daily budgets. Authorized operators can enter the key in the password field; it is sent only in a request header and is not saved to browser storage or URLs. Never hard-code that key into browser bundles. `FIBER_PAYER_RPC_URL` no longer defaults to the receiver URL.
 
-## Notes
+## xUDT / RUSD
 
-- Demo amounts map 1 USD = 1 testnet CKB (`lib/fiber/client.ts`). Production: stablecoin asset (RUSD) via the `currency` field in `new_invoice`.
-- If a payment errors on camera: the UI says check status instead of re-paying — show that, it is a feature.
+Keep invoice currency `Fibt` on testnet. Set `FIBER_ASSET`, actual `FIBER_ASSET_DECIMALS` and `FIBER_ASSET_TYPE_SCRIPT` (JSON fields `code_hash`, `hash_type`, `args`). Both payment sides need a funded channel with the exact matching type script; a node whitelist alone is not evidence. Invoices and keysend include the token script and scaled units. Until such a channel is funded and tested, RUSD support remains configured capability rather than verified settlement.
+
+CKB invoices use a disclosed 1 USD-equivalent = 1 CKB test mapping. No conversion trade, stablecoin redemption or bank payout occurs.
+
+## Timeouts and recovery
+
+Quote reservation lasts 15 minutes; the unpaid invoice expires after 60 minutes. The held TLC deadline comes from node evidence and can be much longer. Unknown timeout means unknown refund timing. Refund confirmation requires receiver expiry/cancellation and observed payer failure; external-wallet users must inspect their own payer. Paid holds survive quote expiry and application restarts when the database and encryption key are preserved.
+
+Schedule protected `GET /api/fiber/reconcile` and `GET /api/alerts/check` with `Authorization: Bearer <CRON_SECRET>`. No scheduler is provisioned merely by setting the secret. Optional HTTPS webhook delivery uses at-least-once retries and alert-ID deduplication.
+
+## Hosting
+
+Vercel needs a remote `LIBSQL_URL`, its auth token and a persistent `LANDED_SECRET`. It cannot reach these loopback RPC URLs. Either co-host the application with the nodes or configure authenticated private connectivity from the hosting environment. Do not publish unauthenticated fnn RPC. Check production readiness after configuring services and redeploying; a Git push alone does not prove deployment works.
