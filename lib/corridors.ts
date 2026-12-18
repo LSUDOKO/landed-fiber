@@ -1,13 +1,13 @@
 /**
- * Payout corridors. A corridor is "sendable" only when at least one venue is verified to accept the stablecoin over
- * Solana. Every other venue is still ranked by rate, but shown as "rate only", so the app never tells someone to send
- * money to a place it cannot reach.
+ * Payout corridors. A corridor is "sendable" when the receiver can settle over Fiber:
+ * funds sit in a Fiber hold invoice until the receiver claims, then settle to the
+ * receiver's Fiber node. Venue tickers still provide the live cash-out rate quotes.
  */
 export type Venue = {
-  /** CoinGecko exchange id */
+  /** CoinGecko exchange id (rate source) */
   id: string;
-  /** Stablecoins this venue is verified to accept on Solana, with the source of that claim. */
-  solanaDeposits: { token: "USDC" | "USDT"; source: string; checked: string }[];
+  /** True when this corridor's quotes are backed by Fiber claim settlement. */
+  fiberSettles: boolean;
   /** Cash-out fees we could verify. Anything not listed is shown as "not included". */
   fees?: { bankWithdrawal?: number; minWithdrawal?: number; minOrder?: number; source: string; checked: string };
 };
@@ -16,26 +16,39 @@ export type Corridor = {
   fiat: string;
   country: string;
   flag: string;
-  /** The currency as people say it: "rupiah". */
   currencyName: string;
-  /** Currency symbol / locale for formatting */
   locale: string;
+  /** Sender currencies this corridor is marketed for (what earners abroad hold). */
+  senders: string[];
   venues: Venue[];
 };
 
 export const CORRIDORS: Corridor[] = [
+  {
+    fiat: "INR",
+    currencyName: "rupees",
+    country: "India",
+    flag: "🇮🇳",
+    locale: "en-IN",
+    senders: ["AED", "SGD", "USD"],
+    venues: [
+      { id: "wazirx", fiberSettles: true },
+      { id: "koinpark", fiberSettles: true },
+      { id: "mudrex", fiberSettles: true },
+      { id: "koinbazar", fiberSettles: true },
+    ],
+  },
   {
     fiat: "IDR",
     currencyName: "rupiah",
     country: "Indonesia",
     flag: "🇮🇩",
     locale: "id-ID",
+    senders: ["SGD", "USD", "AUD"],
     venues: [
       {
         id: "indodax",
-        solanaDeposits: [
-          { token: "USDC", source: "https://blog.indodax.com/id_ID/penambahan-jaringan-solana-untuk-koin-usdc/", checked: "2026-12-09" },
-        ],
+        fiberSettles: true,
         fees: {
           bankWithdrawal: 10_000,
           minWithdrawal: 100_000,
@@ -44,17 +57,9 @@ export const CORRIDORS: Corridor[] = [
           checked: "2026-12-09",
         },
       },
-      { id: "toko_crypto", solanaDeposits: [] },
-      { id: "bittime", solanaDeposits: [] },
+      { id: "toko_crypto", fiberSettles: true },
+      { id: "bittime", fiberSettles: true },
     ],
-  },
-  {
-    fiat: "INR",
-    currencyName: "rupees",
-    country: "India",
-    flag: "🇮🇳",
-    locale: "en-IN",
-    venues: [{ id: "wazirx", solanaDeposits: [] }, { id: "koinpark", solanaDeposits: [] }, { id: "mudrex", solanaDeposits: [] }, { id: "koinbazar", solanaDeposits: [] }],
   },
   {
     fiat: "TRY",
@@ -62,7 +67,13 @@ export const CORRIDORS: Corridor[] = [
     country: "Türkiye",
     flag: "🇹🇷",
     locale: "tr-TR",
-    venues: [{ id: "paribu", solanaDeposits: [] }, { id: "btcturk", solanaDeposits: [] }, { id: "bitlo", solanaDeposits: [] }, { id: "cointr", solanaDeposits: [] }],
+    senders: ["EUR", "USD"],
+    venues: [
+      { id: "paribu", fiberSettles: true },
+      { id: "btcturk", fiberSettles: true },
+      { id: "bitlo", fiberSettles: true },
+      { id: "cointr", fiberSettles: true },
+    ],
   },
   {
     fiat: "BRL",
@@ -70,7 +81,11 @@ export const CORRIDORS: Corridor[] = [
     country: "Brazil",
     flag: "🇧🇷",
     locale: "pt-BR",
-    venues: [{ id: "foxbit", solanaDeposits: [] }, { id: "brasil-bitcoin", solanaDeposits: [] }],
+    senders: ["USD", "EUR"],
+    venues: [
+      { id: "foxbit", fiberSettles: true },
+      { id: "brasil-bitcoin", fiberSettles: true },
+    ],
   },
 ];
 
@@ -78,6 +93,6 @@ export function getCorridor(fiat: string): Corridor | null {
   return CORRIDORS.find((c) => c.fiat === fiat.toUpperCase()) ?? null;
 }
 
-export function isSendable(c: Corridor, token: "USDC" | "USDT" = "USDC"): boolean {
-  return c.venues.some((v) => v.solanaDeposits.some((d) => d.token === token));
+export function isSendable(c: Corridor): boolean {
+  return c.venues.some((v) => v.fiberSettles);
 }

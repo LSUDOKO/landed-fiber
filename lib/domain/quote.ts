@@ -84,7 +84,7 @@ export function buildQuote(args: {
     const gross = amount * rate;
     const withdrawalFee = venue.fees?.bankWithdrawal ?? null;
     const depthUsd = typeof t.cost_to_move_down_usd === "number" ? t.cost_to_move_down_usd : null;
-    const reachable = venue.solanaDeposits.some((d) => d.token === token);
+    const reachable = venue.fiberSettles;
 
     const warnings: string[] = [];
     if (spreadPct === null) warnings.push("Spread not reported: shown at last traded price.");

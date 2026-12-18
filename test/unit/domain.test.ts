@@ -54,10 +54,10 @@ describe("quote engine on real CoinGecko tickers (9 Dec 2026)", () => {
     expect(q.routes.find((r) => r.venueId === "bittime")!.withdrawalFee).toBeNull();
   });
 
-  it("separates best reachable over Solana from best overall", () => {
-    expect(q.bestReachable?.venueId).toBe("indodax");
+  it("marks every Fiber-settled route reachable, best reachable equals best overall", () => {
+    expect(q.bestReachable?.venueId).toBe(q.bestOverall?.venueId);
     expect(q.routes[0].rate).toBeGreaterThanOrEqual(q.routes[1].rate);
-    expect(q.bestOverall?.reachable).toBe(false);
+    expect(q.bestOverall?.reachable).toBe(true);
   });
 
   it("drops stale, anomalous and outlier markets", () => {
@@ -70,12 +70,11 @@ describe("quote engine on real CoinGecko tickers (9 Dec 2026)", () => {
     expect(q2.bestReachable).toBeNull();
   });
 
-  it("USDT markets rank but are not reachable (no verified Solana USDT venue)", () => {
+  it("USDT markets rank and settle over Fiber like USDC markets", () => {
     const q3 = buildQuote({ amount: 25, token: "USDT", corridor: idr, tickers: usdtTickers.tickers as Ticker[], exchanges, referenceRate: simple.tether.idr });
     expect(q3.routes.length).toBeGreaterThan(0);
-    expect(q3.bestReachable).toBeNull();
-    expect(isSendable(idr, "USDT")).toBe(false);
-    expect(isSendable(idr, "USDC")).toBe(true);
+    expect(q3.bestReachable).not.toBeNull();
+    expect(isSendable(idr)).toBe(true);
   });
 });
 

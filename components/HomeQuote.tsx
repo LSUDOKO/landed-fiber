@@ -8,7 +8,7 @@ import { loadHome } from "@/lib/home";
 
 export function HomeQuote() {
   const [amount, setAmount] = useState("25");
-  const [fiat, setFiat] = useState("IDR");
+  const [fiat, setFiat] = useState("INR");
   const [home, setHome] = useState("USD");
   // localStorage is browser-only; read it after hydration so server and client markup match.
   // eslint-disable-next-line react-hooks/set-state-in-effect
@@ -18,7 +18,7 @@ export function HomeQuote() {
     <div className="stack">
       <div className="field-pair">
         <div>
-          <label htmlFor="amt">You send (USDC)</label>
+          <label htmlFor="amt">You send (USD value)</label>
           <input id="amt" className="amount-input" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} />
         </div>
         <CurrencySelect value={fiat} onChange={setFiat} />
@@ -28,7 +28,7 @@ export function HomeQuote() {
       </div>
       <QuoteView fiat={fiat} amount={deferred} home={home} />
       <Link className="btn wide" href={`/send?amount=${encodeURIComponent(amount)}&fiat=${fiat}`}>
-        Send {amount || "0"} USDC as a link
+        Send {amount || "0"} as a Fiber link
       </Link>
     </div>
   );

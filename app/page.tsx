@@ -6,17 +6,17 @@ import { CORRIDORS, isSendable } from "@/lib/corridors";
 
 const BUILT_ON = [
   { role: "Rates from", name: "CoinGecko", href: "https://www.coingecko.com/en/api", logo: "/logos/coingecko.svg", w: 2344, h: 512, full: true },
-  { role: "Money moves on", name: "Solana", href: "https://solana.com", logo: "/logos/solana.svg", w: 24, h: 24 },
-  { role: "Dollars are", name: "USDC", href: "https://www.circle.com/usdc", logo: "/logos/circle.svg", w: 24, h: 24 },
-  { role: "Swaps by", name: "Jupiter", href: "https://jup.ag", logo: "/logos/jupiter.svg", w: 128, h: 128 },
+  { role: "Money moves on", name: "Fiber Network", href: "https://www.fiber.world", logo: "/logos/fiber.svg", w: 24, h: 24 },
+  { role: "Settled on", name: "CKB", href: "https://www.nervos.org", logo: "/logos/ckb.svg", w: 24, h: 24 },
+  { role: "Rate locked by", name: "Hold invoice", href: "https://www.fiber.world/docs/build/encrypted-data-payment", logo: "/logos/fiber.svg", w: 24, h: 24 },
   { role: "Runs on", name: "Cloudflare", href: "https://workers.cloudflare.com", logo: "/logos/cloudflare.svg", w: 24, h: 24 },
 ];
 
 const STEPS = [
   ["Type an amount", "Landed asks every exchange in your family's country what it pays for a dollar right now, and shows the rupiah for each one, fees included where it can verify them."],
-  ["Create the link", "Connect a Solana wallet and approve once. The dollars sit in the link itself. Landed never holds them."],
+  ["Lock the rate, fund the hold invoice", "Your quote is frozen for 15 minutes in a Fiber hold invoice. Funds stay locked until your family claims — or the invoice expires and they come back."],
   ["Send it like a message", "Paste the link into WhatsApp. It arrives with a card that says money is waiting. No app to install, no wallet, no fees to prepay."],
-  ["They claim it", "They open the link, see what it is worth today, and paste their exchange deposit address. Unclaimed links can be cancelled and the money comes back."],
+  ["They claim it", "They open the claim page — Hindi or Bahasa, no wallet, no app — and settle the hold invoice. Unclaimed invoices expire and refund automatically."],
 ];
 
 const CARDS = [
@@ -24,8 +24,8 @@ const CARDS = [
   { art: "plane", big: true, title: "Money that travels as a link", body: "One link, sent the way you already talk. The person receiving needs nothing set up to open it." },
   { art: "pulse", title: "A value that stays live", body: "The claim page refreshes every 15 seconds and says how the rate has moved since the link was sent." },
   { art: "bell", title: "Rate alerts", body: "Set a target rate and see how often it was reached in the last 90 days. Landed tells you when it comes back." },
-  { art: "glass", title: "Pay with any token, checked first", body: "Hold SOL, JUP or BONK instead of dollars? Jupiter swaps it on the way, and CoinGecko's safety checks run before you sign." },
-  { art: "envelope", title: "Nothing to install to claim", body: "No wallet, no seed phrase, no SOL for fees. The link carries what it needs." },
+  { art: "glass", title: "Locked until they claim", body: "A Fiber hold invoice keeps funds locked until the receiver claims. If nobody claims, the invoice expires and the money returns — no support ticket needed." },
+  { art: "envelope", title: "Nothing to install to claim", body: "No wallet, no seed phrase, no gas to prepay. The claim page settles the hold invoice for them." },
 ];
 
 export default function Home() {
@@ -42,8 +42,8 @@ export default function Home() {
           </Enter>
           <Enter delay={1.9}>
             <p className="lede">
-              Send dollars home as a link. Before you send, see how many rupiah your family will get at every exchange,
-              from live CoinGecko market data.
+              Send money home over Fiber. Before you send, see exactly what your family gets — rate-locked for
+              15 minutes, settled in seconds, for a printed 0.75% fee instead of the 6.36% global average.
             </p>
           </Enter>
           <Enter delay={2.1} className="row">
@@ -143,7 +143,7 @@ export default function Home() {
               <ul>
                 <li>They say what they need in their own money and paste their deposit address once.</li>
                 <li>You open the request and pay in one transaction, straight to that address.</li>
-                <li>Every request is also a Solana Blink, so it can be paid from inside a wallet.</li>
+                <li>Every request is a Fiber invoice link — paid in the browser in seconds, no wallet to install.</li>
               </ul>
               <Link className="btn secondary" href="/request">
                 Ask for money
@@ -177,8 +177,8 @@ export default function Home() {
           <Reveal className="band-head">
             <h2 id="lands-h">Where it lands.</h2>
             <p>
-              A country is marked ready only when an exchange there is verified to accept dollar deposits over Solana.
-              Everywhere else Landed still compares the rates, and says plainly that it cannot deliver yet.
+              A country is ready when its quotes are backed by Fiber claim settlement: funds lock in a hold invoice
+              until your family claims them.
             </p>
           </Reveal>
           <ul className="lands">
@@ -190,7 +190,7 @@ export default function Home() {
                 <span className="where">
                   {c.country} · {c.venues.length} exchanges compared
                 </span>
-                <span className="state">{isSendable(c) ? <b>Links claim here today</b> : <i>Rates only for now</i>}</span>
+                <span className="state">{isSendable(c) ? <b>Fiber claims open</b> : <i>Rates only for now</i>}</span>
               </li>
             ))}
           </ul>
@@ -205,7 +205,7 @@ export default function Home() {
           <div className="plain">
             <Reveal className="glass">
               <h3>Landed never holds your money</h3>
-              <p>The dollars sit in the link on Solana until they are claimed or you cancel. There is no Landed account to freeze.</p>
+              <p>Funds sit in a Fiber hold invoice until claimed or expired. There is no Landed account balance to freeze.</p>
             </Reveal>
             <Reveal delay={0.08} className="glass">
               <h3>The numbers are not made up</h3>

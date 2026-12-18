@@ -80,8 +80,7 @@ export function QuoteView({
             </p>
             <p className="figure">{quote.bestOverall ? fmt(quote.bestOverall.gross) : "No market"}</p>
             <p className="caption">
-              We haven&apos;t yet verified an exchange in {corridor.country} that accepts {quote.token} on Solana, so Landed
-              can show rates here but not send yet.
+              Fiber claim settlement is not open for {corridor.country} yet, so Landed can show rates here but not send yet.
             </p>
           </>
         )}
@@ -90,12 +89,12 @@ export function QuoteView({
 
       {peg && !peg.ok ? (
         <p className="notice danger" role="alert">
-          {quote.token} is trading at ${peg.onchainUsd.toFixed(4)} on Solana, {formatPct(peg.deviationPct)} away from its usual
+          {quote.token} is trading at ${peg.onchainUsd.toFixed(4)}, {formatPct(peg.deviationPct)} away from its usual
           price. Wait before sending.
         </p>
       ) : peg ? (
         <p className="notice ok small">
-          {quote.token} holds its dollar peg on Solana right now (${peg.onchainUsd.toFixed(4)}).
+          {quote.token} holds its dollar peg right now (${peg.onchainUsd.toFixed(4)}).
         </p>
       ) : null}
 
@@ -124,8 +123,7 @@ export function QuoteView({
         <section className="panel" aria-labelledby="venues">
           <h3 id="venues">Every exchange we checked in {corridor.country}</h3>
           <p className="small muted" style={{ marginTop: ".25rem" }}>
-            Ranked by rate for {quote.amount} {quote.token}. &ldquo;Reachable&rdquo; means we confirmed it accepts {quote.token} on
-            Solana.
+            Ranked by rate for {quote.amount} {quote.token}. &ldquo;Reachable&rdquo; means the receiver can settle it over a Fiber hold invoice.
           </p>
           <ul className="venues" style={{ marginTop: ".5rem" }}>
             {[best, ...others].filter(Boolean).map((r) => (

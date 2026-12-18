@@ -9,6 +9,7 @@ const LINKS = [
   { href: "/#how", label: "How it works" },
   { href: "/send", label: "Send" },
   { href: "/request", label: "Request" },
+  { href: "/pool", label: "Family pool" },
   { href: "/history", label: "My links" },
 ];
 

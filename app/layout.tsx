@@ -1,7 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import Link from "next/link";
 import { Bricolage_Grotesque, Covered_By_Your_Grace, IBM_Plex_Sans } from "next/font/google";
-import { getNetwork } from "@/lib/solana/config";
 import { AlertWatcherClient } from "@/components/ClientOnly";
 import { Nav } from "@/components/site/Nav";
 import { MotionRoot } from "@/components/site/Motion";
@@ -13,18 +12,17 @@ const body = IBM_Plex_Sans({ variable: "--font-body", subsets: ["latin"], weight
 
 export const metadata: Metadata = {
   // Link previews (WhatsApp, Telegram) need absolute image URLs.
-  metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL || "https://landed.adoranto737.workers.dev"),
+  metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000"),
   applicationName: "Landed",
   appleWebApp: { capable: true, title: "Landed", statusBarStyle: "black-translucent" },
-  title: "Landed: send dollars home, see what arrives",
+  title: "Landed: send money home over Fiber, see exactly what lands",
   description:
-    "Send USDC on Solana as a link. Before you send, see how many rupiah your family will get at each exchange, from live CoinGecko market data.",
+    "Send money home over Fiber Network (CKB). Rate-locked quote, hold-invoice claim, settled in seconds. See exactly what lands before you send.",
 };
 
 export const viewport: Viewport = { themeColor: "#000000" };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
-  const network = getNetwork();
   return (
     <html lang="en" className={`${display.variable} ${body.variable} ${brush.variable}`}>
       <head>
@@ -38,7 +36,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           Skip to content
         </a>
         <MotionRoot>
-          <Nav testnet={network === "devnet"} />
+          <Nav testnet />
           <AlertWatcherClient />
           <main id="main">{children}</main>
         </MotionRoot>
@@ -89,16 +87,16 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
                     </a>
                   </li>
                   <li>
-                    <a href="https://solana.com" target="_blank" rel="noreferrer">
-                      Solana
+                    <a href="https://www.fiber.world" target="_blank" rel="noreferrer">
+                      Fiber Network
                     </a>
                   </li>
                 </ul>
               </div>
             </div>
             <div className="footer-base">
-              <span>Money moves on Solana{network === "devnet" ? " (test network: no real money moves)" : ""}.</span>
-              <span>Built for the CoinGecko consumer apps track.</span>
+              <span>Money moves on Fiber Network over CKB (testnet demo: no real money moves).</span>
+              <span>Built for Show Me the Use Case — Fiber Network Product Hackathon.</span>
             </div>
           </div>
         </footer>
