@@ -1,0 +1,9 @@
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { checkAlerts, createAlert, deliverAlerts, listAlerts, removeAlert } from "@/lib/alert-service";
+beforeAll(() => { vi.stubEnv("LIBSQL_URL", "file::memory:"); vi.stubEnv("LANDED_SECRET", "f".repeat(64)); vi.stubEnv("LANDED_TEST_FIXTURES", "1"); });
+afterEach(() => vi.unstubAllGlobals());
+describe("persistent rate alerts", () => {
+  it("retries failed webhook delivery without losing its hit", async () => { vi.stubEnv("ALERT_WEBHOOK_URL", "https://alerts.invalid/hook"); const fetch = vi.fn().mockResolvedValue(new Response("", { status: 503 })); vi.stubGlobal("fetch", fetch); const alert = await createAlert("webhook", "INR", 80); await checkAlerts("webhook"); await deliverAlerts(); expect((await listAlerts("webhook"))[0].delivered).toBe(false); fetch.mockResolvedValue(new Response("{}", { status: 200 })); await deliverAlerts(); expect((await listAlerts("webhook"))[0].delivered).toBe(true); expect(JSON.parse(fetch.mock.calls[0][1].body).id).toBe(alert.id); });
+  it("records a hit once and isolates owner inboxes", async () => { const alert = await createAlert("alice", "INR", 80); await checkAlerts("bob"); expect((await listAlerts("alice"))[0].status).toBe("waiting"); await checkAlerts("alice"); const hit = (await listAlerts("alice"))[0]; expect(hit.status).toBe("hit"); await checkAlerts("alice"); expect((await listAlerts("alice"))[0].hit?.at).toBe(hit.hit?.at); await expect(removeAlert(alert.id, "bob")).rejects.toThrow(); await removeAlert(alert.id, "alice"); expect((await listAlerts("alice"))[0].status).toBe("removed"); });
+  it("keeps above-market targets waiting", async () => { await createAlert("carol", "INR", 1000); await checkAlerts("carol"); expect((await listAlerts("carol"))[0].hit).toBeNull(); });
+});
