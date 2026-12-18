@@ -6,6 +6,7 @@
 <p align="center"><strong>Family support, made clearer — from the first request to a verifiable payment receipt.</strong></p>
 <p align="center">
   <a href="https://landed-fiber.vercel.app">Explore the hosted demo</a> ·
+  <a href="https://youtu.be/rzCokLEp5wM">Watch the 3:12 film</a> ·
   <a href="#judge-quick-start">Judge quick start</a> ·
   <a href="#deployment-contracts-and-real-fiber-proof">Deployment and contracts</a> ·
   <a href="#architecture">Architecture</a> ·
@@ -20,6 +21,7 @@
 | | Landed today |
 |---|---|
 | Submission | Show Me the Use Case: Fiber Network Product Hackathon |
+| Recorded demo | [Watch on YouTube](https://youtu.be/rzCokLEp5wM) — 3:12 branded film with founder face/voice segments |
 | Product thesis | Help families coordinate why money is needed, how much is needed and what actually happened to the payment |
 | Working settlement rail | Fiber Network, fnn `0.10.1`, funded CKB testnet channel |
 | Frontend / backend | Next.js `16.5.1`, React `19.3.1`, TypeScript, server-side JSON-RPC |
@@ -58,7 +60,7 @@ This README connects **research → product decisions → implementation → ver
 
 ### Choose the right environment
 
-1. **See the brand and demo:** open [the public website](https://landed-fiber.vercel.app). Treat its transactions as demonstrations, not real settlement.
+1. **See the brand and demo:** open [the public website](https://landed-fiber.vercel.app). For the full story first, [watch the 3:12 film](https://youtu.be/rzCokLEp5wM). Treat hosted transactions as demonstrations, not real settlement.
 2. **Check that distinction yourself:** open [the hosted node endpoint](https://landed-fiber.vercel.app/api/fiber/node). The latest inspection returned `live: false`, `mode: "demo"`.
 3. **Inspect actual settlement evidence:** open the [local testnet receipt](docs/screenshots/receipt.png), [local node screen](docs/screenshots/node.png), [Fiber setup guide](docs/FIBER-LIVE.md) and [CI run](https://github.com/LSUDOKO/landed-fiber/actions/runs/50359696884).
 4. **Reproduce a live payment:** follow [local setup](#run-and-verify-locally), using your own authorized, funded testnet nodes. The smoke command spends a small amount of testnet CKB.
@@ -550,7 +552,7 @@ The public links below point to existing screenshots on the repository’s `main
 - [Node](https://github.com/LSUDOKO/landed-fiber/blob/main/docs/screenshots/node.png)
 - [Settled receipt](https://github.com/LSUDOKO/landed-fiber/blob/main/docs/screenshots/receipt.png)
 - [Successful CI](https://github.com/LSUDOKO/landed-fiber/actions/runs/50359696884)
-- [Existing public demo video](https://github.com/LSUDOKO/landed-fiber/blob/main/demo-video.mp4) — older asset, **not** the new 3:12 branded video.
+- [New 3:12 branded demo video (YouTube)](https://youtu.be/rzCokLEp5wM) — founder face/voice segments over the live fnn flow; [older 82s silent demo](https://github.com/LSUDOKO/landed-fiber/blob/main/demo-video.mp4) retained in repo.
 
 ### Tests and measurements
 
@@ -830,7 +832,7 @@ This maps the **15 quest topics** to the relevant evidence. It is not a substitu
 | [`public/brand/banner.svg`](public/brand/banner.svg) | Brand-native banner source; README uses its PNG render |
 | [`scripts/render-readme-assets.mjs`](scripts/render-readme-assets.mjs) | Local Playwright graphic regeneration; no paid rendering service |
 
-**New final branded video:** `video/out/Landed-Fiber-Final.mp4` — 3:12, 1920×1080, 30fps; subtitles at `video/out/Landed-Fiber-Final.srt`. These are local files, not a verified public video URL. The existing [public `demo-video.mp4`](https://github.com/LSUDOKO/landed-fiber/blob/main/demo-video.mp4) is an older, different asset and remains unchanged.
+**New final branded video:** [Watch on YouTube](https://youtu.be/rzCokLEp5wM) — 3:12, 1920×1080, 30fps, founder face/voice segments with captions. Local renders: `video/out/Landed-Fiber-Final.mp4` and `video/out/Landed-Fiber-Face-Final.mp4`; subtitles at `video/out/Landed-Fiber-Final.srt`. The existing [public `demo-video.mp4`](https://github.com/LSUDOKO/landed-fiber/blob/main/demo-video.mp4) is an older, different asset and remains unchanged.
 
 The graphics use the authentic existing wordmark and black/ivory Landed theme. PNGs render reliably in GitHub Markdown; SVGs retain editable shapes/text and embedded resources. Regenerate locally with `node scripts/render-readme-assets.mjs` after installing Playwright Chromium. Existing local video fonts are embedded when available; otherwise the renderer uses portable fallback fonts. Published graphics need no remote font or image service.
 
