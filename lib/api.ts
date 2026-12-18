@@ -55,7 +55,7 @@ export function endpoint(handler: (context: ApiContext) => Promise<unknown>, mut
 
 export async function authorizePayer(req: Request, owner: string, cents: number) {
   const key = process.env.FIBER_PAYER_ACCESS_KEY;
-  const local = !process.env.VERCEL && ["localhost", "127.0.0.1", "[::1]"].includes(new URL(req.url).hostname);
+  const local = process.env.NODE_ENV !== "production" && !process.env.VERCEL && ["localhost", "127.0.0.1", "[::1]"].includes(new URL(req.url).hostname);
   if (!local && (!key || !sameSecret(req.headers.get("x-payer-key") ?? "", key))) throw new ApiError("Pay with your own Fiber wallet. Operator-funded payment requires authorized demo access.", 403);
   const perSend = Number(process.env.FIBER_PAYER_MAX_USD ?? "50") * 100;
   const daily = Number(process.env.FIBER_PAYER_DAILY_USD ?? "200") * 100;
