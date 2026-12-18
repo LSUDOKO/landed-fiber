@@ -1,50 +1,53 @@
-# Landed in five minutes: a guide for judges
+# Landed: a five-minute judge path
 
-Demo video: see the submission on CKBoost (2 minutes, shot script in `docs/VIDEO.md`).
-Live UI: hosted deployment linked in the submission. Fiber health: `GET /api/fiber/node` returns `"live": false` (demo mode) or `true` with live node info.
+The hosted interface may still reflect an earlier deployment. Check `/api/fiber/node`: `mode` is not a readiness guarantee; `ready`, `persistence` and matching-asset channels show what is available. Live Fiber verification can run locally as permitted by the brief.
 
-Everything below needs no wallet. “Demo mode” is labelled in the UI wherever it applies; with `FIBER_RPC_URL` set to running fnn testnet nodes the same flows settle for real.
+## 1. Inspect indicative prices
 
-## 1. See what lands (30 seconds)
+Open `/` and compare INR market references. Rates have CoinGecko provenance. Exchanges are data sources, not payout partners; unknown fees are disclosed.
 
-Home page, corridor **India (INR)**. Type `200`. Notice: the landed figure is after verified fees, venues are ranked with a live-rate “good day?” percentile meter, and “Data by CoinGecko API” provenance names the source of every number.
+## 2. Request an exact-target quote
 
-```bash
-curl -s "<host>/api/quote?fiat=INR&amount=200" | head -c 400
-```
+Open `/send?fiat=INR&exact=100`. Reserve an indicative quote for 15 minutes. Review converted sender cost, upward-rounded fee and recipient estimate. This does not guarantee a bank payout or executable FX rate.
 
-## 2. They get exactly + the fee race (30 seconds)
+## 3. Fund the hold
 
-`/send` → **They get exactly** → type `5000`. The send amount works itself out (rounded up, never short). The fee-race card shows bank-average cost (World Bank 6.36%) vs Landed’s printed 0.75% for the same send.
+Create the invoice. In demo mode use **Simulate payment**; in live mode pay the displayed Fiber invoice from a wallet or an authorized operator test node. Only a received payment enables a shareable private claim link. Cancelling an unpaid invoice does not pretend to refund money.
 
-## 3. Lock, fund, pay (60 seconds)
+## 4. Claim in another browser
 
-Still on `/send`: **Lock this rate for 15 minutes** → **Create Fiber hold invoice** → **Pay**. Watch the countdown chip and the settled-in-seconds line. The invoice shows its `payment_hash` prefix and mode badge.
+Open the private claim link in an incognito window. **Check claim**, then **Claim it now**. Try Hindi and Bahasa Indonesia. Settlement is confirmed only after the receiver node reports Paid. Bank/UPI payout is explicitly unavailable. Open the persistent receipt and inspect normalized node evidence and the timeline; raw preimages are never exposed.
 
-```bash
-# idempotent: paying/claiming twice returns status, never a second charge
-curl -s "<host>/api/fiber/node"
-```
+## 5. Try the other working paths
 
-## 4. Claim it like family (60 seconds)
+- `/request`: validate an amount and share a request that prefills the send flow.
+- `/pool`: create a shared goal, open the contributor link in another browser, create and pay distinct contributions, then use the secret recipient link for coordinated settlement. It is not protocol-atomic.
+- `/request`: keysend tips use persisted idempotency and target the operator receiver node.
+- Rate alerts persist on the server and show hits in the inbox. Protected cron and an optional webhook enable background delivery only when configured.
+- `/history`: owned records survive server restarts; keep the sender cookie for access.
 
-Open the claim link from step 3 in a private/incognito window (the receiver). Switch to **हिन्दी**. Claim → settled panel + receipt link. The cash-out button is labelled demo/partner — that boundary is shown in the UI, not hidden.
-
-## 5. Request from home + family pool (60 seconds)
-
-`/request`: amount `5000`, reason `medicine` → WhatsApp share link opens `/send` prefilled to the exact amount. `/pool`: add two demo contributions past the target → settle creates one hold invoice for the whole goal.
-
-## 6. Check it without trusting us (60 seconds)
+## Reproduce
 
 ```bash
-pnpm install && pnpm test        # 25 passed
-pnpm typecheck && pnpm lint      # clean
-curl -s "<host>/api/alerts/poll?fiat=INR&target=84"   # server-side alert check
+pnpm install --frozen-lockfile
+pnpm setup:local
+pnpm dev
+# In another terminal:
+pnpm fiber:smoke
+pnpm test
+pnpm exec playwright install chromium
+pnpm test:e2e
+pnpm typecheck && pnpm lint && pnpm build
 ```
 
-## What is mocked (and labelled as such in the product)
+## Verified on 18 December 2026
 
-- Demo-mode settlement when no fnn node is configured (hosted UI + local/remote nodes is the brief’s expected split)
-- Receiver cash-out to bank/UPI (licensed-partner roadmap; sandbox button)
-- Family-pool contributor ledger (device-local demo; production = each contributor pays their slice of the same hold invoice)
-- 1 USD = 1 testnet CKB demo mapping; production targets RUSD stablecoin settlement
+- 84 unit tests and 12 desktop/mobile application tests passed.
+- A 0.10 CKB testnet transfer confirmed receiver Paid and payer Success; the smoke test recorded about 0.81 seconds from held payment to settlement.
+- Live browser checks verified external payment detection, mobile claim/receipt, keysend and unpaid cancellation.
+- A funded hold survived an app restart and was claimed using the same database and encryption key.
+- Production compilation passed. Public hosted configuration and RUSD funding are separate prerequisites.
+
+## Explicit limitations
+
+Demo payments are simulations. CKB live tests use a disclosed 1 USD-equivalent = 1 CKB mapping, not stablecoins. xUDT configuration is implemented but requires a funded matching token channel to verify. The operator controls the receiver node. No exchange trade, fiat payout, guaranteed FX lock, external customer traction or mainnet readiness is claimed. The existing demo video is unchanged.
