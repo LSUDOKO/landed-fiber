@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { PageShell } from "@/components/site/PageShell";
 import { PoolFlowClient } from "@/components/ClientOnly";
 
-export const metadata: Metadata = { title: "Family pool · Landed", description: "Siblings abroad chip into one Fiber hold invoice for a shared goal at home." };
+export const metadata: Metadata = { referrer: "no-referrer", title: "Family pool · Landed", description: "Contribute distinct Fiber invoices to a shared family goal with coordinated settlement." };
 
 export default function PoolPage() {
   return (

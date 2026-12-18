@@ -1,176 +1,40 @@
 "use client";
-import { useMemo, useState } from "react";
+import { useEffect, useState } from "react";
+import useSWR from "swr";
+import { QRCodeSVG } from "qrcode.react";
 import { CORRIDORS } from "@/lib/corridors";
+import { fetcher } from "@/lib/api-types";
 import { formatFiat } from "@/lib/domain/money";
+import { writeJson, type BrowserInvoice } from "@/lib/fiber/browser";
 import { Step } from "./Step";
-
-type Item = { name: string; usd: number; rate: number; at: string };
-type Pool = { title: string; fiat: string; target: number; items: Item[] };
-type InvoicePublic = { paymentHash: string; claimCode: string; mode: "live" | "demo" };
-
-const KEY = "landed-fiber-pool";
-const FALLBACK_RATE: Record<string, number> = { INR: 83.5, IDR: 16_000, TRY: 34, BRL: 5.2 };
-
-function load(): Pool {
-  try {
-    const raw = localStorage.getItem(KEY);
-    if (raw) return JSON.parse(raw) as Pool;
-  } catch {
-    /* fall through to defaults */
-  }
-  return { title: "School fees for the kids", fiat: "INR", target: 30000, items: [] };
-}
-
+type PoolView = { id: string; title: string; fiat: string; target: number; status: string; total: number; isOwner: boolean; claimCode: string | null; items: { paymentHash: string; name: string; fiatAmount: number; status: string; mode: string; mine: boolean }[] };
 export function PoolFlow() {
-  const [pool, setPool] = useState<Pool>(load);
-  const [name, setName] = useState("");
-  const [usd, setUsd] = useState("40");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [invoice, setInvoice] = useState<InvoicePublic | null>(null);
-
-  const save = (p: Pool) => {
-    setPool(p);
-    try {
-      localStorage.setItem(KEY, JSON.stringify(p));
-    } catch {
-      /* device-only demo ledger */
-    }
-  };
-
-  const corridor = CORRIDORS.find((c) => c.fiat === pool.fiat)!;
-  const fmt = (v: number) => formatFiat(v, pool.fiat, corridor.locale);
-  const { totalUsd, totalFiat, pct } = useMemo(() => {
-    const totalUsd = pool.items.reduce((s, i) => s + i.usd, 0);
-    const totalFiat = pool.items.reduce((s, i) => s + i.usd * i.rate, 0);
-    const pct = pool.target > 0 ? Math.min(100, Math.round((totalFiat / pool.target) * 100)) : 0;
-    return { totalUsd, totalFiat, pct };
-  }, [pool]);
-
-  const add = () => {
-    const n = Number(usd.replace(",", ".")) || 0;
-    if (!(n > 0)) return;
-    save({
-      ...pool,
-      items: [...pool.items, { name: name.trim() || "Family", usd: n, rate: FALLBACK_RATE[pool.fiat] ?? 1, at: new Date().toISOString() }],
-    });
-    setInvoice(null);
-    setError(null);
-  };
-
-  const settle = async () => {
-    setBusy(true);
-    setError(null);
-    try {
-      const avgRate = totalUsd > 0 ? totalFiat / totalUsd : FALLBACK_RATE[pool.fiat] ?? 1;
-      const r = await fetch("/api/fiber/invoices", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          fiat: pool.fiat,
-          usdAmount: Math.round(totalUsd * 100) / 100,
-          fiatAmount: pool.target,
-          rate: avgRate,
-          senderCurrency: "USD",
-          note: pool.title,
-          kind: "pool",
-        }),
-      });
-      const data = (await r.json().catch(() => ({}))) as { invoice?: InvoicePublic; error?: string };
-      if (!r.ok || !data.invoice) throw new Error(data.error ?? "Could not create the pool invoice.");
-      setInvoice(data.invoice);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not create the pool invoice.");
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  return (
-    <div className="stack" style={{ ["--gap" as string]: "1.25rem" }}>
-      <Step n={1} id="pool-goal" title="One goal, the whole family" hint="Siblings abroad chip into one hold invoice. It settles to your family only when the goal is full — nobody's slice lands alone.">
-        <div className="field-pair">
-          <div>
-            <label htmlFor="pool-title">Goal</label>
-            <input id="pool-title" value={pool.title} onChange={(e) => save({ ...pool, title: e.target.value })} />
-          </div>
-          <div>
-            <label htmlFor="pool-fiat">Currency</label>
-            <select id="pool-fiat" value={pool.fiat} onChange={(e) => save({ ...pool, fiat: e.target.value, items: [] })}>
-              {CORRIDORS.map((c) => (
-                <option key={c.fiat} value={c.fiat}>
-                  {c.flag} {c.country} ({c.fiat})
-                </option>
-              ))}
-            </select>
-          </div>
-        </div>
-        <div>
-          <label htmlFor="pool-target">Target ({pool.fiat})</label>
-          <input id="pool-target" className="amount-input" inputMode="decimal" value={pool.target || ""} onChange={(e) => save({ ...pool, target: Number(e.target.value.replace(",", ".")) || 0 })} />
-        </div>
-        <div className="meter" aria-hidden="true">
-          <span style={{ left: `${pct}%` }} />
-        </div>
-        <p className="small muted" role="status">
-          {fmt(totalFiat)} of {fmt(pool.target)} · {pct}% · {pool.items.length} contribution{pool.items.length === 1 ? "" : "s"}
-        </p>
-      </Step>
-
-      <Step n={2} id="pool-add" title="Add a contribution" hint="Demo ledger on this device: in production each contributor pays their slice into the same Fiber hold invoice.">
-        <div className="field-pair">
-          <div>
-            <label htmlFor="pool-name">Name</label>
-            <input id="pool-name" value={name} onChange={(e) => setName(e.target.value)} placeholder="Ravi (Dubai)" />
-          </div>
-          <div>
-            <label htmlFor="pool-usd">Amount (USD value)</label>
-            <input id="pool-usd" className="amount-input" inputMode="decimal" value={usd} onChange={(e) => setUsd(e.target.value)} />
-          </div>
-        </div>
-        <button type="button" className="btn wide" onClick={add}>
-          Add contribution
-        </button>
-        {pool.items.length ? (
-          <ul className="venues">
-            {pool.items.map((i, idx) => (
-              <li key={idx}>
-                <span>
-                  <strong>{i.name}</strong>
-                </span>
-                <span className="amt">{formatFiat(i.usd, "USD", "en-US")}</span>
-                <span className="meta">≈ {fmt(i.usd * i.rate)}</span>
-              </li>
-            ))}
-          </ul>
-        ) : null}
-      </Step>
-
-      <Step n={3} id="pool-settle" title="Settle the goal" hint="When the pool is full, one Fiber hold invoice carries the whole amount to your family.">
-        {error ? (
-          <p className="notice danger" role="alert">
-            {error}
-          </p>
-        ) : null}
-        {!invoice ? (
-          <button type="button" className="btn wide" disabled={pct < 100 || busy} onClick={settle}>
-            {busy ? "Creating pool invoice…" : pct < 100 ? `Pool is ${pct}% full — add the rest to settle` : "Pool full — create the hold invoice"}
-          </button>
-        ) : (
-          <>
-            <p className="notice ok small" role="status">
-              Pool invoice created ({invoice.mode === "live" ? "live Fiber testnet" : "demo mode"}). Send this claim link to{" "}
-              {pool.title ? `whoever receives “${pool.title}”` : "your family"}:
-            </p>
-            <p className="small" style={{ wordBreak: "break-all" }}>
-              <a href={`/c?code=${encodeURIComponent(invoice.claimCode)}`}>/c?code={invoice.claimCode.slice(0, 24)}…</a>
-            </p>
-            <a className="btn secondary" href={`/r/${invoice.paymentHash}`}>
-              View receipt
-            </a>
-          </>
-        )}
-      </Step>
-    </div>
-  );
+  const [id, setId] = useState(""); const [code, setCode] = useState("");
+  const [title, setTitle] = useState("School fees"); const [fiat, setFiat] = useState("INR"); const [target, setTarget] = useState("30000");
+  const [name, setName] = useState(""); const [amount, setAmount] = useState("40");
+  const [payerKey, setPayerKey] = useState("");
+  const [invoice, setInvoice] = useState<BrowserInvoice | null>(null); const [busy, setBusy] = useState(false); const [error, setError] = useState("");
+  const { data, error: loadError, mutate } = useSWR<{ pool: PoolView }>(id ? `/api/fiber/pools?id=${id}` : null, fetcher, { refreshInterval: 3000 });
+  const pool = data?.pool;
+  const { data: invoiceData } = useSWR<{ invoice: BrowserInvoice }>(invoice ? `/api/fiber/invoices/${invoice.paymentHash}` : null, fetcher, { refreshInterval: 2000 });
+  const current = invoiceData?.invoice ?? invoice;
+  useEffect(() => {
+    /* eslint-disable react-hooks/set-state-in-effect -- shared pool URL onboarding */
+    const params = new URLSearchParams(window.location.search); setId(params.get("id") ?? ""); setCode(params.get("claim") ?? "");
+    /* eslint-enable react-hooks/set-state-in-effect */
+  }, []);
+  async function perform(action: () => Promise<void>) { setBusy(true); setError(""); try { await action(); await mutate(); } catch (e) { setError(e instanceof Error ? e.message : "Pool action failed."); } finally { setBusy(false); } }
+  const origin = typeof window === "undefined" ? "" : window.location.origin;
+  const shared = pool ? `${origin}/pool?id=${pool.id}` : "";
+  const recipient = pool?.claimCode ? `${shared}&claim=${pool.claimCode}` : "";
+  return <div className="stack"><p className="notice small">Each contributor funds a distinct Fiber hold invoice. Settlement is coordinated by the application, not protocol-atomic; partial settlement remains visible and retryable. Fiat totals are indicative; no bank payout is executed.</p>{(error || loadError) && <p className="notice danger" role="alert">{error || loadError.message}</p>}
+    <Step n={1} id="pool-goal" title={pool?.title ?? "One goal, the whole family"} hint="Share the pool URL across browsers. Only received payments count toward the goal.">
+      {!id && <><label htmlFor="pool-title">Goal</label><input id="pool-title" value={title} maxLength={80} onChange={event => setTitle(event.target.value)} /><div className="field-pair"><div><label htmlFor="pool-fiat">Currency</label><select id="pool-fiat" value={fiat} onChange={event => setFiat(event.target.value)}>{CORRIDORS.map(item => <option key={item.fiat}>{item.fiat}</option>)}</select></div><div><label htmlFor="pool-target">Target ({fiat})</label><input id="pool-target" inputMode="decimal" value={target} onChange={event => setTarget(event.target.value)} /></div></div><button className="btn wide" disabled={busy} onClick={() => perform(async () => { const result = await writeJson<{ pool: PoolView }>("/api/fiber/pools", { title, fiat, target: Number(target) }); setId(result.pool.id); window.history.replaceState(null, "", `/pool?id=${result.pool.id}`); })}>Create shareable pool</button></>}
+      {id && !pool && <p>Loading shared pool…</p>}
+      {pool && <><p role="status">{formatFiat(pool.total, pool.fiat)} funded of {formatFiat(pool.target, pool.fiat)} · {pool.status}</p><p className="small" style={{ overflowWrap: "anywhere" }}><a href={shared}>{shared}</a></p><button className="btn secondary" onClick={() => perform(async () => { await navigator.clipboard.writeText(shared); })}>Copy contributor link</button><ul className="venues">{pool.items.map(item => <li key={item.paymentHash}><span><strong>{item.name}</strong> · {formatFiat(item.fiatAmount, pool.fiat)} · {item.status} · {item.mode}</span><span className="meta"><a href={`/r/${item.paymentHash}`}>Receipt</a>{item.mine && <button className="linkish" onClick={() => perform(async () => { const result = await fetcher<{ invoice: BrowserInvoice }>(`/api/fiber/invoices/${item.paymentHash}`); setInvoice(result.invoice); })}>Open my contribution</button>}</span></li>)}</ul></>}
+    </Step>
+    {pool?.status === "open" && <Step n={2} id="pool-contribute" title="Fund your contribution" hint="Create an owned contribution invoice, then pay it with a Fiber wallet or an authorized operator test node."><div className="field-pair"><div><label htmlFor="pool-name">Name</label><input id="pool-name" value={name} maxLength={40} onChange={event => setName(event.target.value)} /></div><div><label htmlFor="pool-usd">Contribution (USD-equivalent)</label><input id="pool-usd" inputMode="decimal" value={amount} onChange={event => setAmount(event.target.value)} /></div></div><button className="btn wide" disabled={busy} onClick={() => perform(async () => { const quote = await writeJson<{ quote: { id: string } }>("/api/fiber/quotes", { fiat: pool.fiat, senderCurrency: "USD", amount }); const result = await writeJson<{ invoice: BrowserInvoice }>("/api/fiber/pools/contribute", { poolId: id, quoteId: quote.quote.id, name: name.trim() || "Family" }); setInvoice(result.invoice); })}>Create contribution invoice</button></Step>}
+    {current && <section className="panel stack"><h3>Your contribution: {current.status}</h3>{current.invoice && <><textarea aria-label="Contribution wallet invoice" readOnly rows={3} value={current.invoice} /><div className="qr"><QRCodeSVG value={current.invoice} size={160} /></div></>}{current.status === "created" && <>{current.mode === "live" && <><label htmlFor="pool-payer-key">Operator access key (optional; wallet payment needs no key)</label><input id="pool-payer-key" type="password" autoComplete="off" value={payerKey} onChange={event => setPayerKey(event.target.value)} /></>}<button className="btn" disabled={busy} onClick={() => perform(async () => { const result = await writeJson<{ invoice: BrowserInvoice }>("/api/fiber/invoices/pay", { paymentHash: current.paymentHash }, "POST", payerKey); setInvoice(result.invoice); })}>{current.mode === "demo" ? "Simulate contribution payment" : "Pay with authorized operator node"}</button><button className="btn secondary" disabled={busy} onClick={() => perform(async () => { const result = await writeJson<{ invoice: BrowserInvoice }>("/api/fiber/invoices/cancel", { paymentHash: current.paymentHash }); setInvoice(result.invoice); })}>Cancel unpaid contribution</button></>}<a href={`/r/${current.paymentHash}`}>View receipt</a></section>}
+    {pool && <Step n={3} id="pool-settle" title="Recipient settlement" hint="The target must be funded and pending contributions finished or cancelled. A secret recipient link authorizes releasing the holds.">{recipient && <p className="small" style={{ overflowWrap: "anywhere" }}>Private recipient link: <a href={recipient}>{recipient}</a></p>}{(code || pool.claimCode) && <button className="btn wide" disabled={busy || pool.total < pool.target || pool.status === "settled"} onClick={() => perform(async () => { await writeJson("/api/fiber/pools/claim", { id, code: code || pool.claimCode }); })}>{pool.status === "settled" ? "Pool settled" : "Claim funded pool"}</button>}{pool.status === "settling" && <p className="notice">Settlement is pending or partial. Use the same recipient link to continue; already settled contributions will not pay again.</p>}</Step>}
+  </div>;
 }
