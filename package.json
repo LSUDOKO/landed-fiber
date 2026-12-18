@@ -9,6 +9,9 @@
     "lint": "eslint",
     "test": "vitest run test/unit",
     "typecheck": "next typegen && tsc --noEmit",
+    "test:e2e": "playwright test",
+    "setup:local": "node scripts/setup-local.mjs",
+    "fiber:smoke": "node scripts/fiber-smoke.mjs",
     "cf:build": "opennextjs-cloudflare build",
     "cf:preview": "opennextjs-cloudflare build && opennextjs-cloudflare preview",
     "cf:deploy": "opennextjs-cloudflare build && opennextjs-cloudflare deploy"

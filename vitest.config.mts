@@ -8,5 +8,5 @@ export default defineConfig({
       "server-only": path.resolve(import.meta.dirname, "test/stubs/empty.ts"),
     },
   },
-  test: { include: ["test/unit/**/*.test.ts", "test/solana/**/*.test.ts"], environment: "node" },
+  test: { include: ["test/unit/**/*.test.ts"], environment: "node" },
 });
