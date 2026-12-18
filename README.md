@@ -7,6 +7,7 @@
 <p align="center">
   <a href="https://landed-fiber.vercel.app">Explore the hosted demo</a> ·
   <a href="#judge-quick-start">Judge quick start</a> ·
+  <a href="#deployment-contracts-and-real-fiber-proof">Deployment and contracts</a> ·
   <a href="#architecture">Architecture</a> ·
   <a href="#judging-criteria">All nine judging criteria</a> ·
   <a href="#evidence">Proof and screenshots</a>
@@ -35,6 +36,7 @@ This README connects **research → product decisions → implementation → ver
 ## Contents
 
 - [Judge quick start](#judge-quick-start)
+- [Deployment, contracts and real Fiber proof](#deployment-contracts-and-real-fiber-proof)
 - [The broader problem](#the-broader-problem)
 - [Market research and opportunity](#market-research-and-opportunity)
 - [Product and user journeys](#product-and-user-journeys)
@@ -71,6 +73,76 @@ This README connects **research → product decisions → implementation → ver
 | 3 | [Receipt](docs/screenshots/receipt.png) | A recorded `0.10 CKB` settlement, receiver `Paid`, payer `Success` | Production latency, stablecoin delivery or bank credit |
 | 4 | [Claim](docs/screenshots/claim.png), [request](docs/screenshots/request.png), [pool](docs/screenshots/pool.png) | Real interfaces and explicit custody/non-atomicity warnings | Customer traction or a completed funded pool |
 | 5 | [Tests](#tests-and-measurements), [criteria](#judging-criteria), [roadmap](#roadmap-and-launch-gates) | Engineering coverage and honest next gates | A security certification, regulatory approval or proven business |
+
+## Deployment, contracts and real Fiber proof
+
+### Deployed application links
+
+| Link | What you can inspect | Environment |
+|---|---|---|
+| [Landed website](https://landed-fiber.vercel.app) | Public deployed application | Demo; no real payments |
+| [Send](https://landed-fiber.vercel.app/send) | Sender quote and invoice interface | Demo |
+| [Claim](https://landed-fiber.vercel.app/c) | Recipient claim interface | Demo; do not enter a real private claim capability |
+| [Request](https://landed-fiber.vercel.app/request) | Recipient-led support request | Demo |
+| [Family pool](https://landed-fiber.vercel.app/pool) | Shared-goal interface | Demo |
+| [Node page](https://landed-fiber.vercel.app/node) | Hosted environment status | Not the local live-node screenshot |
+| [Machine-readable hosted status](https://landed-fiber.vercel.app/api/fiber/node) | Verify the deployment's actual mode | Rechecked: `live: false`, `mode: "demo"` |
+
+All six application pages above returned HTTP 200 when checked on **19 December 2026**. This confirms link availability, not live Fiber settlement or commercial delivery.
+
+### Contract source and deployed Fiber scripts
+
+**Landed does not deploy a separate custom smart contract.** It integrates the existing Fiber protocol through fnn JSON-RPC. Fiber channels use CKB lock scripts; an EVM-style Landed contract address would misrepresent this implementation.
+
+| Reference | Link / identity | What it establishes |
+|---|---|---|
+| Fiber node implementation | [Official Fiber repository](https://github.com/nervosnetwork/fiber) | The upstream payment-channel implementation |
+| Fiber contract source | [Official Fiber scripts repository](https://github.com/nervosnetwork/fiber-scripts) | The protocol's on-chain scripts, not a Landed-owned contract |
+| Versioned testnet configuration | [fnn v0.10.1 testnet configuration](https://github.com/nervosnetwork/fiber/blob/v0.10.1/config/testnet/config.yml) | FundingLock / CommitmentLock identities and dependency configuration for the recorded node version |
+| Published script deployment | [Official testnet migration manifest](https://github.com/nervosnetwork/fiber-scripts/blob/main/deployment/testnet/migrations/2025-02-28-111246.json) | Historical deployment transaction, output indices and script type IDs; not proof that every current code cell is unchanged |
+| Landed channel funding | [CKB testnet funding transaction](https://testnet.explorer.nervos.org/transaction/0xef0658428f4481544c8b31095fa14bfdb1e2861e41c5e18a83f221c520585898) | Public on-chain channel funding, independently checked through CKB RPC |
+
+The versioned configuration identifies these scripts, both with `hash_type: type`:
+
+```text
+FundingLock code_hash:
+0x6c67887fe201ee0c7853f1682c0b77c0e6214044c156c7558269390a8afa6d7c
+
+CommitmentLock code_hash:
+0x740dee83f87c6f309824d8fd3fbdd3c8380ee6fc9acc90b1a748438afcdf81d8
+```
+
+**Independent on-chain verification:** on 19 December 2026, `get_transaction` through the [public CKB testnet RPC](https://testnet.ckbapp.dev/) returned `tx_status.status: "committed"` for the linked funding transaction. Output **0** has the FundingLock code hash above and no token type script. This verifies CKB channel funding, not stablecoin settlement or an individual off-chain payment. The explorer page was rate-limited with HTTP 429 during the check; the transaction result was verified through RPC, not inferred from that page.
+
+### Actual live Fiber channel and settled payment
+
+These are public identifiers from the **local two-node CKB testnet environment**, rechecked read-only on 19 December 2026. They are not credentials or a claim capability.
+
+```text
+Node version: fnn 0.10.1
+
+Receiver public key:
+0270b85fc7ec54033cef1b405073ecfdcfe4fa0e3b14fa5638e5f22b993a0434ff
+
+Independent payer public key:
+03dd343cf425f047604e2bcb81d1214cffa9a68363ba91d2927475f4b9fdbc249a
+
+Shared channel ID:
+0xc3e3f6a11e90a25852e6ec4c24ecc95d0456acdbeeece4f4d967789eff75855f
+
+Funding transaction / output index:
+0xef0658428f4481544c8b31095fa14bfdb1e2861e41c5e18a83f221c520585898 / 0
+
+Recorded off-chain payment hash:
+0x7c7a45487ca3237a6eaac99d7d4551d969b5134f7552d30ceeaff48b9c3d2837
+```
+
+- **Channel evidence:** both nodes report the same `ChannelReady` channel, matching CKB asset and available balance. [Recorded node screenshot](docs/screenshots/node.png).
+- **Payment evidence:** receiver `get_invoice` still returns **`Paid`** and the independent payer's `get_payment` still returns **`Success`** for the recorded hash. [Recorded 0.10 CKB receipt](docs/screenshots/receipt.png).
+- **How it works:** [Actual RPC methods](#how-fiber-is-actually-used), [system architecture](docs/assets/system-architecture.png), [payment sequence](docs/assets/payment-sequence.png) and [detailed architecture](docs/ARCHITECTURE.md).
+- **How to reproduce:** [Live testnet setup](docs/FIBER-LIVE.md). The development machine's [local readiness endpoint](http://127.0.0.1:3131/api/fiber/node) is only accessible on that machine while the app is running; it is **not a publicly deployed live backend**. fnn RPC remains private.
+
+**Do not confuse the identifiers:** the explorer link is for the on-chain **funding transaction**, not the channel ID or the off-chain payment hash. Fiber payments update channel state off-chain and do not each have a separate CKB explorer transaction. Receiver `Paid` is Fiber settlement to the operator receiver, not bank/UPI delivery.
 
 ## The broader problem
 
