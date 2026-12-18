@@ -80,7 +80,7 @@ export function QuoteView({
             </p>
             <p className="figure">{quote.bestOverall ? fmt(quote.bestOverall.gross) : "No market"}</p>
             <p className="caption">
-              Fiber claim settlement is not open for {corridor.country} yet, so Landed can show rates here but not send yet.
+              No eligible indicative quote source is available for {corridor.country}. Bank payout is not connected.
             </p>
           </>
         )}
@@ -123,14 +123,14 @@ export function QuoteView({
         <section className="panel" aria-labelledby="venues">
           <h3 id="venues">Every exchange we checked in {corridor.country}</h3>
           <p className="small muted" style={{ marginTop: ".25rem" }}>
-            Ranked by rate for {quote.amount} {quote.token}. &ldquo;Reachable&rdquo; means the receiver can settle it over a Fiber hold invoice.
+            Ranked indicative market references for {quote.amount} {quote.token}. These exchanges are not connected to Fiber settlement or bank payout.
           </p>
           <ul className="venues" style={{ marginTop: ".5rem" }}>
             {[best, ...others].filter(Boolean).map((r) => (
               <li key={r!.venueId}>
                 <span>
                   <strong>{r!.venueName}</strong>
-                  <span className={`tag ${r!.reachable ? "reach" : "rate-only"}`}>{r!.reachable ? "Reachable" : "Rate only"}</span>
+                  <span className={`tag ${r!.reachable ? "reach" : "rate-only"}`}>{r!.reachable ? "Quote source" : "Rate only"}</span>
                 </span>
                 <span className="amt">{fmt(r!.gross)}</span>
                 <span className="meta">

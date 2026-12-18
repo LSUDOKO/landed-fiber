@@ -9,7 +9,7 @@ export function GET() {
       flag: c.flag,
       locale: c.locale,
       sendable: isSendable(c),
-      venues: c.venues.map((v) => ({ id: v.id, fiberSettles: v.fiberSettles, fees: v.fees ?? null })),
+      venues: c.venues.map((v) => ({ id: v.id, quoteEnabled: v.quoteEnabled, bankPayout: false, fees: v.fees ?? null })),
     })),
   );
 }

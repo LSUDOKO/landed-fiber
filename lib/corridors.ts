@@ -1,13 +1,9 @@
-/**
- * Payout corridors. A corridor is "sendable" when the receiver can settle over Fiber:
- * funds sit in a Fiber hold invoice until the receiver claims, then settle to the
- * receiver's Fiber node. Venue tickers still provide the live cash-out rate quotes.
- */
+// Market sources are indicative references, not integrated exchanges or bank-payout partners.
 export type Venue = {
   /** CoinGecko exchange id (rate source) */
   id: string;
-  /** True when this corridor's quotes are backed by Fiber claim settlement. */
-  fiberSettles: boolean;
+  /** Eligible indicative market source; does not imply payout integration. */
+  quoteEnabled: boolean;
   /** Cash-out fees we could verify. Anything not listed is shown as "not included". */
   fees?: { bankWithdrawal?: number; minWithdrawal?: number; minOrder?: number; source: string; checked: string };
 };
@@ -32,10 +28,10 @@ export const CORRIDORS: Corridor[] = [
     locale: "en-IN",
     senders: ["AED", "SGD", "USD"],
     venues: [
-      { id: "wazirx", fiberSettles: true },
-      { id: "koinpark", fiberSettles: true },
-      { id: "mudrex", fiberSettles: true },
-      { id: "koinbazar", fiberSettles: true },
+      { id: "wazirx", quoteEnabled: true },
+      { id: "koinpark", quoteEnabled: true },
+      { id: "mudrex", quoteEnabled: true },
+      { id: "koinbazar", quoteEnabled: true },
     ],
   },
   {
@@ -48,7 +44,7 @@ export const CORRIDORS: Corridor[] = [
     venues: [
       {
         id: "indodax",
-        fiberSettles: true,
+        quoteEnabled: true,
         fees: {
           bankWithdrawal: 10_000,
           minWithdrawal: 100_000,
@@ -57,8 +53,8 @@ export const CORRIDORS: Corridor[] = [
           checked: "2026-12-09",
         },
       },
-      { id: "toko_crypto", fiberSettles: true },
-      { id: "bittime", fiberSettles: true },
+      { id: "toko_crypto", quoteEnabled: true },
+      { id: "bittime", quoteEnabled: true },
     ],
   },
   {
@@ -69,10 +65,10 @@ export const CORRIDORS: Corridor[] = [
     locale: "tr-TR",
     senders: ["EUR", "USD"],
     venues: [
-      { id: "paribu", fiberSettles: true },
-      { id: "btcturk", fiberSettles: true },
-      { id: "bitlo", fiberSettles: true },
-      { id: "cointr", fiberSettles: true },
+      { id: "paribu", quoteEnabled: true },
+      { id: "btcturk", quoteEnabled: true },
+      { id: "bitlo", quoteEnabled: true },
+      { id: "cointr", quoteEnabled: true },
     ],
   },
   {
@@ -83,8 +79,8 @@ export const CORRIDORS: Corridor[] = [
     locale: "pt-BR",
     senders: ["USD", "EUR"],
     venues: [
-      { id: "foxbit", fiberSettles: true },
-      { id: "brasil-bitcoin", fiberSettles: true },
+      { id: "foxbit", quoteEnabled: true },
+      { id: "brasil-bitcoin", quoteEnabled: true },
     ],
   },
 ];
@@ -94,5 +90,5 @@ export function getCorridor(fiat: string): Corridor | null {
 }
 
 export function isSendable(c: Corridor): boolean {
-  return c.venues.some((v) => v.fiberSettles);
+  return c.venues.some((v) => v.quoteEnabled);
 }
