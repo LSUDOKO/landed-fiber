@@ -1,66 +1,15 @@
 "use client";
-import { useState } from "react";
+import useSWR from "swr";
 import Link from "next/link";
+import { fetcher } from "@/lib/api-types";
 import { formatFiat } from "@/lib/domain/money";
+import type { BrowserInvoice } from "@/lib/fiber/browser";
 import { Step } from "./Step";
-
-type Saved = {
-  paymentHash: string;
-  claimCode: string;
-  fiat: string;
-  fiatAmount: number;
-  usdAmount: number;
-  status: string;
-  createdAt: string;
-};
-
-function load(): Saved[] {
-  try {
-    const raw = localStorage.getItem("landed-fiber-links");
-    const list = raw ? (JSON.parse(raw) as Saved[]) : [];
-    return Array.isArray(list) ? list : [];
-  } catch {
-    return [];
-  }
-}
-
 export function History() {
-  const [links] = useState<Saved[]>(load);
-  const months = new Map<string, Saved[]>();
-  for (const l of links) {
-    const k = new Date(l.createdAt).toLocaleDateString(undefined, { month: "long", year: "numeric" });
-    months.set(k, [...(months.get(k) ?? []), l]);
-  }
-
-  return (
-    <div className="stack" style={{ ["--gap" as string]: "1.25rem" }}>
-      {links.length === 0 ? (
-        <Step n={1} id="hist-empty" title="Nothing sent yet on this device" hint="Links you create live here, in your browser only. Open the send page to create your first Fiber hold invoice.">
-          <Link className="btn" href="/send">
-            Send money over Fiber
-          </Link>
-        </Step>
-      ) : (
-        [...months.entries()].map(([month, items], i) => (
-          <Step key={month} n={i + 1} id={`hist-${month}`} title={month}>
-            <ul className="venues">
-              {items.map((l) => (
-                <li key={l.paymentHash}>
-                  <span>
-                    <strong>{formatFiat(l.fiatAmount, l.fiat, l.fiat === "INR" ? "en-IN" : undefined)}</strong>
-                    <span className="tag">{l.status}</span>
-                  </span>
-                  <span className="meta">
-                    {formatFiat(l.usdAmount, "USD", "en-US")} sent ·{" "}
-                    <Link href={`/r/${l.paymentHash}`}>receipt</Link> ·{" "}
-                    <Link href={`/c?code=${encodeURIComponent(l.claimCode)}`}>claim link</Link>
-                  </span>
-                </li>
-              ))}
-            </ul>
-          </Step>
-        ))
-      )}
-    </div>
-  );
+  const { data, error, isLoading } = useSWR<{ invoices: BrowserInvoice[] }>("/api/fiber/history", fetcher, { refreshInterval: 5000 });
+  return <Step n={1} id="history" title="Your persistent transfer history" hint="Records survive server restarts. Access belongs to this browser's signed sender session; clearing cookies loses access, not the records.">
+    {isLoading && <p>Loading history…</p>}{error && <p className="notice danger" role="alert">{error.message}</p>}
+    {data?.invoices.length === 0 && <p>No transfers in this sender session yet.</p>}
+    <ul className="venues">{data?.invoices.map(invoice => <li key={invoice.paymentHash}><span><strong>{formatFiat(invoice.fiatAmount, invoice.fiat)}</strong><span className="tag">{invoice.status}</span></span><span className="meta">{new Date(invoice.createdAt).toLocaleString()} · {invoice.mode} · <Link href={`/r/${invoice.paymentHash}`}>receipt</Link>{invoice.claimCode && ["paid", "settled", "settling"].includes(invoice.status) && <> · <Link href={`/c?code=${encodeURIComponent(invoice.claimCode)}`}>private claim link</Link></>}</span></li>)}</ul><Link className="btn" href="/send">Start a transfer</Link>
+  </Step>;
 }
