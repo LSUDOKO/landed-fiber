@@ -1,52 +1,10 @@
-import { CORRIDORS, getCorridor } from "@/lib/corridors";
-import { exchangeDirectory, exchangeRates, simplePrice, soft, tickers } from "@/lib/coingecko/api";
-import { buildQuote } from "@/lib/domain/quote";
-import { bad, json } from "@/lib/http";
-
-const COIN = { USDC: "usd-coin", USDT: "tether" } as const;
-
-export async function GET(req: Request) {
-  const url = new URL(req.url);
-  const corridor = getCorridor(url.searchParams.get("fiat") ?? "IDR");
-  if (!corridor) return bad(`Unsupported currency. Supported: ${CORRIDORS.map((c) => c.fiat).join(", ")}`);
-  const token = url.searchParams.get("token") === "USDT" ? "USDT" : "USDC";
-  const amount = Number(url.searchParams.get("amount") ?? "25");
-  if (!Number.isFinite(amount) || amount <= 0 || amount > 100_000) return bad("Amount must be between 0 and 100,000.");
-  // The sender's own currency (what they earn in abroad), to show what this transfer costs them.
-  const home = (url.searchParams.get("home") ?? "").toLowerCase();
-  if (home && !/^[a-z]{3}$/.test(home)) return bad("home must be a 3-letter currency code.");
-
-  const [tk, dir, ref, fx] = await Promise.all([
-    soft(tickers(COIN[token], corridor.venues.map((v) => v.id))),
-    soft(exchangeDirectory()),
-    soft(simplePrice([COIN[token]], [corridor.fiat, "usd"])),
-    home && home !== "usd" ? soft(exchangeRates()) : Promise.resolve(null),
-  ]);
-
-  const referenceRate = ref.data?.[COIN[token]]?.[corridor.fiat.toLowerCase()];
-  if (!tk.data || !referenceRate) {
-    return json({ error: "CoinGecko data is unavailable right now. Please try again in a minute.", detail: tk.error ?? ref.error }, { status: 503 });
-  }
-
-  const quote = buildQuote({ amount, token, corridor, tickers: tk.data.tickers, exchanges: dir.data ?? {}, referenceRate });
-  const peg = null;
-
-  const usdPerToken = ref.data?.[COIN[token]]?.usd ?? null;
-  const homeRate = fx?.data?.rates[home]?.value;
-  const usdRate = fx?.data?.rates.usd?.value;
-  const homeCost =
-    home === "usd" && usdPerToken
-      ? { code: "USD", perUsd: 1, cost: amount * usdPerToken }
-      : homeRate && usdRate && usdPerToken
-        ? { code: home.toUpperCase(), perUsd: homeRate / usdRate, cost: amount * usdPerToken * (homeRate / usdRate) }
-        : null;
-
-  return json({
-    quote,
-    peg,
-    home: homeCost,
-    corridor: { fiat: corridor.fiat, country: corridor.country, flag: corridor.flag, locale: corridor.locale },
-    sources: [tk.source, ref.source, dir.source, fx?.source].filter(Boolean),
-    asOf: new Date().toISOString(),
-  });
-}
+import { ApiError, endpoint } from "@/lib/api";
+import { loadQuote } from "@/lib/quotes";
+export const GET = endpoint(async ({ req }) => {
+  const params = new URL(req.url).searchParams;
+  const amount = Number(params.get("amount") ?? 25);
+  const home = (params.get("home") ?? "USD").toUpperCase();
+  if (!Number.isFinite(amount) || amount <= 0 || amount > 100000) throw new ApiError("Amount must be between 0 and 100,000.");
+  if (!/^[A-Z]{3}$/.test(home)) throw new ApiError("Invalid sender currency.");
+  return loadQuote((params.get("fiat") ?? "IDR").toUpperCase(), amount, params.get("token") === "USDT" ? "USDT" : "USDC", home);
+}, false);
